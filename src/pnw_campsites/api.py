@@ -567,10 +567,11 @@ app = FastAPI(title="PNW Campsites", lifespan=lifespan)
 _cors_origins = os.getenv(
     "ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:5177,http://localhost:3000"
 ).split(",")
-# Capacitor native shells request from a fixed local origin, not
-# campable.co. Always allow them regardless of ALLOWED_ORIGINS so the iOS/Android
-# app can reach the API. iOS bundled = capacitor://localhost; Android = https://localhost.
-_cors_origins += ["capacitor://localhost", "https://localhost"]
+# The iOS app requests from its bundled origin, capacitor://localhost, not
+# campable.co. Always allow it regardless of ALLOWED_ORIGINS. Android's origin
+# (https://localhost) is also any local HTTPS dev server, so it stays out until
+# there is an Android app (MAINT-15).
+_cors_origins += ["capacitor://localhost"]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
