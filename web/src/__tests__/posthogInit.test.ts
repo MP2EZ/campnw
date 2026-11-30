@@ -50,3 +50,41 @@ describe("posthog-init before_send", () => {
     expect(list.match(/[a-z]+/g)!.sort()).toEqual([...KNOWN_BASE_KEYS].sort());
   });
 });
+
+// MAINT-15: in the Capacitor shell the remote stub (array.full.js) must not
+// load. The config is handed to the bundled SDK instead.
+describe("posthog-init in the native shell", () => {
+  function runAt(loc: { protocol: string; hostname: string }) {
+    const w = window as unknown as { posthog?: unknown; __campablePosthog?: unknown };
+    delete w.posthog;
+    delete w.__campablePosthog;
+    const before = document.scripts.length;
+    const code = readFileSync(resolve(__dirname, "../../public/posthog-init.js"), "utf8");
+    new Function("location", code)(loc);
+    return { w, addedScripts: document.scripts.length - before };
+  }
+
+  test("loads no remote script and leaves the config for the bundled SDK", () => {
+    const { w, addedScripts } = runAt({ protocol: "capacitor:", hostname: "localhost" });
+    expect(addedScripts).toBe(0);
+    expect(w.posthog).toBeUndefined();
+    const pending = w.__campablePosthog as { token: string; config: Record<string, unknown> };
+    expect(pending.token).toMatch(/^phc_/);
+    expect(pending.config).toMatchObject({
+      api_host: "https://campable.co/ingest",
+      disable_external_dependency_loading: true,
+      disable_session_recording: true,
+      disable_surveys: true,
+    });
+    expect(typeof pending.config.before_send).toBe("function");
+  });
+
+  test("web still installs the stub and initializes it", () => {
+    // The stub inserts its loader before the page's first <script>.
+    document.head.appendChild(document.createElement("script"));
+    const { w, addedScripts } = runAt({ protocol: "https:", hostname: "campable.co" });
+    expect(addedScripts).toBe(1);
+    expect(w.__campablePosthog).toBeUndefined();
+    expect(w.posthog).toBeDefined();
+  });
+});

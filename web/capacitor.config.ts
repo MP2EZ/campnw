@@ -3,10 +3,11 @@ import type { CapacitorConfig } from "@capacitor/cli";
 const config: CapacitorConfig = {
   appId: "co.campable.app",
   appName: "Campable",
-  // Vite production build output. `npx cap sync` copies this into the native
-  // project. No `server.url` — assets are bundled and served from
-  // capacitor://localhost so the app works without a network round-trip to load.
-  webDir: "dist",
+  // `npm run build:native` output (the web build plus a CSP <meta> and bundled
+  // posthog-js). `npx cap sync` copies it into the native project. No
+  // `server.url` and no `allowNavigation`: the WebView runs only this bundled
+  // code, served from capacitor://localhost (MAINT-15, App Review 2.5.2).
+  webDir: "dist-native",
   ios: {
     // Match the app's themed background so the launch-to-content transition
     // doesn't flash white.
