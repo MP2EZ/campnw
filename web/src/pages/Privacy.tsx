@@ -198,8 +198,10 @@ export default function Privacy() {
             Supabase sign-in, and asks PostHog to delete your analytics and
             replays. Encrypted database backups age out within 90 days. We
             keep our copy of Stripe&rsquo;s billing events, and Stripe keeps
-            billing records, per tax and audit requirements (up to 7 years). Session replays are kept 30 days and other analytics events
-            up to 12 months. Server logs are kept up to 30 days.
+            billing records, per tax and audit requirements (up to 7 years).
+            Session replays are deleted after 30 days. Other analytics events
+            stay in PostHog until we or you delete them, for at most 7 years.
+            Fly.io keeps server logs for a limited time.
           </p>
         </section>
 
