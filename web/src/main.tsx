@@ -9,8 +9,15 @@ import { Capacitor } from '@capacitor/core'
 import { initAnalytics } from './api'
 import { initPushTapListener } from './lib/pushAlerts'
 
-// Register platform/version super properties on the snippet-initialized
-// PostHog instance before the first event fires.
+// The native build bundles posthog-js instead of loading PostHog's remote
+// script (MAINT-15). The web build drops this block entirely.
+if (__NATIVE_BUILD__) {
+  const { initNativePosthog } = await import('./lib/nativePosthog')
+  initNativePosthog()
+}
+
+// Register platform/version super properties on the initialized PostHog
+// instance before the first event fires.
 initAnalytics()
 
 // Before React mounts, so a tap on an alert that cold-starts the app isn't lost.
