@@ -12,7 +12,7 @@ vi.mock("../hooks/useBilling", () => ({
   useBilling: () => ({ isPro: false, watchLimit: 3, status: null, startCheckout: vi.fn() }),
 }));
 const push = vi.hoisted(() => ({
-  state: { permission: "default", subscribed: false, native: false, subscribe: vi.fn() },
+  state: { permission: "default", subscribed: false, native: false, alerts: "ask", subscribe: vi.fn() },
 }));
 vi.mock("../hooks/usePushNotifications", () => ({ usePushNotifications: () => push.state }));
 const settings = vi.hoisted(() => ({ open: vi.fn() }));
@@ -38,7 +38,7 @@ function renderSheet(extra: Partial<Parameters<typeof WatchSheet>[0]> = {}) {
 }
 
 beforeEach(() => {
-  push.state = { permission: "default", subscribed: false, native: false, subscribe: vi.fn() };
+  push.state = { permission: "default", subscribed: false, native: false, alerts: "ask", subscribe: vi.fn() };
   settings.open.mockReset();
   auth.user = { id: 2 };
   api.createWatch.mockReset().mockResolvedValue({ id: 1 });
@@ -212,7 +212,7 @@ describe("WatchSheet in release mode", () => {
     });
 
     test("denied: says the watch can't reach the phone and links to Settings", async () => {
-      push.state = { ...push.state, native: true, permission: "denied" };
+      push.state = { ...push.state, native: true, permission: "denied", alerts: "off" };
       renderSheet();
       await userEvent.click(screen.getByRole("button", { name: /Start watching/ }));
       expect(await screen.findByText(/can't reach your phone/)).toBeInTheDocument();
@@ -222,11 +222,32 @@ describe("WatchSheet in release mode", () => {
     });
 
     test("already allowed: just Done", async () => {
-      push.state = { ...push.state, native: true, permission: "granted", subscribed: true };
+      push.state = { ...push.state, native: true, permission: "granted", subscribed: true, alerts: "on" };
       renderSheet();
       await userEvent.click(screen.getByRole("button", { name: /Start watching/ }));
       expect(await screen.findByRole("button", { name: "Done" })).toBeInTheDocument();
       expect(screen.queryByText(/Sites go in minutes/)).not.toBeInTheDocument();
+    });
+
+    test("allowed but set-up failed: says so and offers Retry, not Done", async () => {
+      push.state = { ...push.state, native: true, permission: "granted", alerts: "failed" };
+      const { onClose } = renderSheet();
+      await userEvent.click(screen.getByRole("button", { name: /Start watching/ }));
+      expect(await screen.findByText(/Couldn't set up alerts on this phone/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Allow notifications" })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(push.state.subscribe).toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    test("allowed and still setting up: doesn't claim alerts are on", async () => {
+      push.state = { ...push.state, native: true, permission: "granted", alerts: "setting-up" };
+      renderSheet();
+      await userEvent.click(screen.getByRole("button", { name: /Start watching/ }));
+      expect(await screen.findByText(/Setting up alerts on this phone/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Allow notifications" })).not.toBeInTheDocument();
     });
   });
 });

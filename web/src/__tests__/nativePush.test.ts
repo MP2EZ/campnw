@@ -7,7 +7,7 @@ const plugin = vi.hoisted(() => ({
   register: vi.fn(),
 }));
 const prefs = vi.hoisted(() => ({ store: {} as Record<string, string> }));
-const api = vi.hoisted(() => ({ registerDeviceToken: vi.fn(), deleteDeviceToken: vi.fn() }));
+const api = vi.hoisted(() => ({ registerDeviceToken: vi.fn(), deleteDeviceToken: vi.fn(), track: vi.fn() }));
 
 vi.mock("@capacitor/push-notifications", () => ({
   PushNotifications: {
@@ -33,7 +33,13 @@ vi.mock("@capacitor/preferences", () => ({
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock("../api", () => api);
 
-import { requestNativePush, unregisterNativePush, nativePermission } from "../lib/nativePush";
+import {
+  nativePermission,
+  nativeRegistration,
+  registerNativePush,
+  requestNativePush,
+  unregisterNativePush,
+} from "../lib/nativePush";
 
 const TOKEN = "a1".repeat(32);
 
@@ -48,6 +54,7 @@ beforeEach(() => {
   prefs.store = {};
   api.registerDeviceToken.mockReset().mockResolvedValue(undefined);
   api.deleteDeviceToken.mockReset().mockResolvedValue(undefined);
+  api.track.mockReset();
 });
 
 describe("nativePush", () => {
@@ -90,5 +97,56 @@ describe("nativePush", () => {
   test("sign-out without a stored token calls nothing", async () => {
     await unregisterNativePush();
     expect(api.deleteDeviceToken).not.toHaveBeenCalled();
+  });
+
+  describe("registration state", () => {
+    test("registered only after the API stored the token", async () => {
+      const seen: string[] = [];
+      const off = nativeRegistration.subscribe(() => seen.push(nativeRegistration.get()));
+      await requestNativePush();
+      off();
+      expect(seen).toEqual(["pending", "registered"]);
+      expect(nativeRegistration.get()).toBe("registered");
+    });
+
+    test("an APNs failure marks it failed", async () => {
+      plugin.receive = "granted";
+      plugin.register.mockImplementation(async () => {
+        setTimeout(() => plugin.listeners.registrationError?.({ error: "x" }), 0);
+      });
+      await expect(registerNativePush()).rejects.toThrow();
+      expect(nativeRegistration.get()).toBe("failed");
+      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "apns" });
+    });
+
+    test("an API failure after APNs answered marks it failed", async () => {
+      plugin.receive = "granted";
+      api.registerDeviceToken.mockRejectedValue(new Error("401"));
+      await expect(registerNativePush()).rejects.toThrow("401");
+      expect(nativeRegistration.get()).toBe("failed");
+      expect(prefs.store["campable-apns-token"]).toBeUndefined();
+      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "api" });
+    });
+
+    test("an older attempt finishing late doesn't overwrite a newer one", async () => {
+      plugin.receive = "granted";
+      let failFirst!: (e: Error) => void;
+      api.registerDeviceToken
+        .mockImplementationOnce(() => new Promise((_, reject) => { failFirst = reject; }))
+        .mockResolvedValueOnce(undefined);
+      const first = registerNativePush();
+      await vi.waitFor(() => expect(api.registerDeviceToken).toHaveBeenCalledTimes(1));
+      await registerNativePush();
+      expect(nativeRegistration.get()).toBe("registered");
+      failFirst(new Error("late"));
+      await expect(first).rejects.toThrow("late");
+      expect(nativeRegistration.get()).toBe("registered");
+    });
+
+    test("sign-out resets it", async () => {
+      await requestNativePush();
+      await unregisterNativePush();
+      expect(nativeRegistration.get()).toBe("idle");
+    });
   });
 });

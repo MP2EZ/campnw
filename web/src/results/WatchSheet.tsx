@@ -164,15 +164,21 @@ export function WatchSheet({ place, params, mode = "watch", stays, initial, from
 
   // In the iOS app the ask is the primary action: iOS shows its prompt once,
   // and a watch that can't reach the phone does nothing.
-  const askNative = push.native && !push.subscribed && push.permission !== "denied";
+  // Never imply alerts are on until this phone's token reached the API.
+  const askNative = push.alerts === "ask";
+  const retryNative = push.alerts === "failed";
   const pushNote = !push.subscribed && (
     push.native ? (
       askNative
         ? <p className="rv2-watch-muted">Sites go in minutes. Allow notifications so we can reach you.</p>
-        : <>
-            <p className="rv2-watch-muted">Notifications are off for Campable, so this watch can't reach your phone.</p>
-            <button type="button" className="rv2-watch-secondary" onClick={openAppSettings}>Open Settings</button>
-          </>
+        : retryNative
+          ? <p className="rv2-watch-muted" role="status">Couldn't set up alerts on this phone, so this watch can't reach you yet.</p>
+          : push.alerts === "setting-up"
+            ? <p className="rv2-watch-muted" role="status">Setting up alerts on this phone…</p>
+            : <>
+                <p className="rv2-watch-muted">Notifications are off for Campable, so this watch can't reach your phone.</p>
+                <button type="button" className="rv2-watch-secondary" onClick={openAppSettings}>Open Settings</button>
+              </>
     ) : push.permission === "denied"
       ? <p className="rv2-watch-muted">Notifications are blocked for Campable in this browser. Allow them in its settings to get alerts.</p>
       : <button type="button" className="rv2-watch-secondary" onClick={() => void push.subscribe()}>Turn on notifications</button>
@@ -208,10 +214,10 @@ export function WatchSheet({ place, params, mode = "watch", stays, initial, from
               </p>
               {pushNote}
               <div className="rv2-watch-foot">
-                {askNative ? (
+                {askNative || retryNative ? (
                   <>
                     <button type="button" className="rv2-watch-primary" onClick={() => void push.subscribe()}>
-                      Allow notifications
+                      {retryNative ? "Retry" : "Allow notifications"}
                     </button>
                     <button type="button" className="rv2-watch-secondary" onClick={onClose}>Not now</button>
                   </>
