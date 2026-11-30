@@ -72,6 +72,8 @@ describe("Privacy page accuracy", () => {
     renderPage(<Privacy />);
     expect(screen.queryByText(/never contain what you entered/i)).not.toBeInTheDocument();
     expect(screen.getByText(/can appear in a replay/i)).toBeInTheDocument();
+    // posthog-init.js sets disable_session_recording in native (MAINT-15).
+    expect(screen.getByText(/app doesn.t record\s+replays/i)).toBeInTheDocument();
   });
 
   test("covers the iPhone app and account deletion billing", () => {

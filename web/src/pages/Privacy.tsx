@@ -65,11 +65,13 @@ export default function Privacy() {
               subscription starting or an alert being sent.
             </li>
             <li>
-              <strong>Session replay:</strong> PostHog records how pages are used:
-              what you see, tap, click and scroll, plus the page&rsquo;s console
-              messages. Anything you type into a form field is masked before it
-              leaves your device. Other text on the page, such as your search
-              results or your display name, can appear in a replay.
+              <strong>Session replay (website only):</strong> on campable.co,
+              PostHog records how pages are used: what you see, click and
+              scroll, plus the page&rsquo;s console messages. Anything you type
+              into a form field is masked before it leaves your browser. Other
+              text on the page, such as your search results or your display
+              name, can appear in a replay. The iPhone app doesn&rsquo;t record
+              replays.
             </li>
             <li>
               <strong>Alerts:</strong> how you chose to be alerted. On the web,
@@ -106,7 +108,7 @@ export default function Privacy() {
             </li>
             <li>
               <strong>PostHog:</strong> product analytics, error tracking and
-              session replay, EU-hosted (eu.posthog.com). Sees the analytics and
+              (on the website) session replay, EU-hosted (eu.posthog.com). Sees the analytics and
               replays described above, linked to your account&rsquo;s numeric ID
               once you sign in. Requests go through campable.co, which
               doesn&rsquo;t pass your IP address on. You can turn this off below.

@@ -7,10 +7,13 @@ plus this branch. The app's privacy manifest
 policy at campable.co/privacy describes them in plain words. Change all three
 together.
 
-**Which build this describes.** The launch build includes FEAT-14 (decision
-D4, 2026-11-27): a first-launch analytics consent prompt and **session replay
-off in the native app**. If a build ships without FEAT-14, see
-"If session replay is on in the app" at the end.
+**Which build this describes.** Any build with MAINT-15 (PR #328): the app
+bundles posthog-js with `disable_session_recording`,
+`disable_external_dependency_loading` and `disable_surveys`
+(`web/public/posthog-init.js`, native branch), so **the app records no session
+replay** and loads no remote script. Replay stays on for the website only.
+FEAT-14's consent prompt changes when analytics starts, not what is collected,
+so it doesn't change these answers.
 
 ## Privacy Policy URL
 
@@ -92,9 +95,10 @@ Resources:
   not tracking, same purposes.
 - `NSPrivacyAccessedAPITypes`: UserDefaults with reason `CA92.1` (the app's
   own data). `@capacitor/preferences` stores the Supabase session in
-  UserDefaults (`web/src/lib/supabase.ts:15-21`) and ships no manifest of its
-  own. MAINT-15 moves the session to the Keychain; keep `CA92.1` while the
-  Preferences plugin is linked.
+  UserDefaults and ships no manifest of its own. MAINT-15 moves the session to
+  the Keychain (`@aparajita/capacitor-secure-storage`, no manifest and no
+  required-reason APIs) but still links Preferences to migrate old sessions,
+  so keep `CA92.1` while Preferences is in `CapApp-SPM/Package.swift`.
 - Capacitor and CapacitorCordova ship their own manifests, both empty
   (`node_modules/@capacitor/ios/Capacitor/Capacitor/PrivacyInfo.xcprivacy`).
   `@capacitor/browser` and `@capacitor/push-notifications` use none of the
@@ -104,12 +108,12 @@ Resources:
 archive → Generate Privacy Report, and check it lists the app's manifest and
 the two Capacitor ones with no other required-reason API.
 
-## If session replay is on in the app
+## If session replay is ever turned on in the app
 
-If a build ships before FEAT-14 turns replay off in native, replays capture
-the text on screen, which includes the user's email and display name in the
-account menu. Then also tick **Analytics** for Email Address and Name, in App
-Store Connect and in the manifest.
+Replays capture the text on screen, which includes the user's email and
+display name in the account menu. Turning replay on in native would add
+**Analytics** to Email Address and Name, in App Store Connect and in the
+manifest, and change the policy's "The iPhone app doesn't record replays".
 
 ## Keeping this current
 
