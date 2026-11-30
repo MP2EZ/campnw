@@ -246,7 +246,7 @@ function PushReachRow({ count }: { count: number }) {
     <div className="watch-push-row" role="status">
       {push.alerts === "failed" ? (
         <>
-          <p>Couldn't set up alerts on this phone, so {count === 1 ? "your watch" : "your watches"} can't reach it yet.</p>
+          <p>Couldn't set up alerts on this phone, so {count === 1 ? "your watch" : "your watches"} can't reach you yet.</p>
           <button type="button" className="watch-push-action" onClick={() => void push.subscribe()}>
             Retry
           </button>
