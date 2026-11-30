@@ -117,6 +117,17 @@ class TestGetSearchAnalytics:
         assert result["locations"]["seattle"] == 2
         assert result["locations"]["portland"] == 1
 
+    def test_custom_addresses_are_counted_not_named(self):
+        """The digest goes to Fly logs, an ntfy topic and Anthropic. A typed
+        address must not: only known bases are named."""
+        db = _create_mock_db([
+            {"params": {"from_location": "123 Main St, Tacoma"}, "searched_at": _recent_iso(1)},
+            {"params": {"from_location": "98 Elm Ave"}, "searched_at": _recent_iso(2)},
+            {"params": {"from_location": "Seattle"}, "searched_at": _recent_iso(3)},
+        ])
+        result = get_search_analytics(db)
+        assert result["locations"] == {"custom": 2, "seattle": 1}
+
     def test_excludes_old_searches(self):
         """Searches older than the window should be excluded."""
         db = _create_mock_db([

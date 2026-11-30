@@ -171,10 +171,25 @@ describe("useAuth", () => {
     });
     await waitFor(() => expect(result.current.user).toEqual(TEST_USER));
 
-    expect(mockPosthog.identify).toHaveBeenCalledWith(
-      String(TEST_USER.id),
-      expect.objectContaining({ display_name: TEST_USER.display_name }),
-    );
+    expect(mockPosthog.identify).toHaveBeenCalledWith(String(TEST_USER.id));
+  });
+
+  // No personal data in PostHog: the person is the numeric id only, never the
+  // display name (or email) a user typed.
+  test("identify sends no name or email", async () => {
+    mockPosthog.identify.mockClear();
+    mockGetMe.mockResolvedValue(TEST_USER);
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await act(async () => {
+      triggerAuthChange({ access_token: "test-token" });
+    });
+    await waitFor(() => expect(result.current.user).toEqual(TEST_USER));
+
+    const sent = JSON.stringify(mockPosthog.identify.mock.calls);
+    expect(sent).not.toContain(TEST_USER.display_name);
+    expect(sent).not.toContain(TEST_USER.email);
   });
 
   test("logout calls supabase signOut and resets posthog", async () => {

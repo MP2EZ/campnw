@@ -70,6 +70,24 @@ def test_runtime_error_is_captured_with_request_context(
     assert "$current_url" in kwargs["properties"]
 
 
+def test_captured_url_drops_the_query_string(
+    app_with_raising_routes: TestClient,
+):
+    """Search URLs carry the typed origin address and the natural-language
+    query. Neither may reach PostHog (SEC-16)."""
+    mock_client = MagicMock()
+    with patch("pnw_campsites.api.get_posthog_client", return_value=mock_client):
+        client = TestClient(api_module.app, raise_server_exceptions=False)
+        client.get("/_test_raises_runtime?from_location=123+Main+St&q=near+me")
+        _wait_for_capture(mock_client)
+
+    _, kwargs = mock_client.capture_exception.call_args
+    url = kwargs["properties"]["$current_url"]
+    assert url.endswith("/_test_raises_runtime")
+    assert "Main" not in url
+    assert "q=" not in url
+
+
 def test_http_exception_is_not_captured(app_with_raising_routes: TestClient):
     """HTTPException is intentional 4xx/5xx; FastAPI's built-in handler runs
     first via MRO dispatch. Without this guarantee, the error dashboard would

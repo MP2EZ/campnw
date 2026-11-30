@@ -543,6 +543,25 @@ logging.basicConfig(level=logging.INFO)
 for _name in ("httpx", "httpcore"):
     logging.getLogger(_name).setLevel(logging.WARNING)
 
+
+class _AccessLogRedactor(logging.Filter):
+    """Drop query strings from uvicorn's access lines. Search URLs carry the
+    typed origin address and the natural-language query, which must stay out
+    of Fly logs (SEC-16)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            path, sep, _ = args[2].partition("?")
+            if sep:
+                record.args = (*args[:2], f"{path}?[redacted]", *args[3:])
+        return True
+
+
+# uvicorn configures its loggers before it imports this module, so the filter
+# added here survives.
+logging.getLogger("uvicorn.access").addFilter(_AccessLogRedactor())
+
 app = FastAPI(title="PNW Campsites", lifespan=lifespan)
 
 _cors_origins = os.getenv(
@@ -603,7 +622,9 @@ async def capture_unhandled_exception(request: Request, exc: Exception) -> JSONR
             exc,
             request.url.path,
             request.method,
-            str(request.url),
+            # Without the query string: search URLs carry the typed origin
+            # address and the natural-language query (SEC-16).
+            str(request.url.replace(query="")),
         )
     )
     return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
