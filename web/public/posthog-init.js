@@ -55,6 +55,20 @@
         scrubProps(event.properties);
         scrubProps(event.$set);
         scrubProps(event.$set_once);
+        // Replays record the page URL, which can hold a typed origin address:
+        // rrweb's Meta event (type 4) and the recorder's $url_changed and
+        // $pageview custom events (type 5). Current recorders already pass
+        // these through maskCapturedNetworkRequestFn; this covers any that
+        // don't. Same rule as replay network requests.
+        var snapshot = event.event === '$snapshot' && event.properties && event.properties.$snapshot_data;
+        if (Array.isArray(snapshot)) {
+          snapshot.forEach(function (e) {
+            var holder = e && e.data && (e.type === 4 ? e.data : e.type === 5 ? e.data.payload : null);
+            if (holder && typeof holder.href === 'string') {
+              holder.href = holder.href.split('?')[0];
+            }
+          });
+        }
       }
       return event;
     },

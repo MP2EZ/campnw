@@ -46,8 +46,10 @@ export default function Privacy() {
             <li>
               <strong>Places you type:</strong> when you search from an address
               rather than one of our listed cities, we look up its coordinates
-              (see Nominatim and Mapbox below). We don&rsquo;t write those
-              addresses to our server logs or send them to our analytics.
+              (see Nominatim and Mapbox below). We keep those addresses out of
+              our server logs, analytics events and recorded URLs. On the
+              website, a session replay can still show one where it appears on
+              the page, such as in your results headline.
             </li>
             <li>
               <strong>Billing:</strong> your Stripe customer ID, subscription ID
