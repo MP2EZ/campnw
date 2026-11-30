@@ -19,7 +19,7 @@ describe("Privacy page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /privacy policy/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/last updated: 2026-05-31/i)).toBeInTheDocument();
+    expect(screen.getByText(/last updated: 2026-11-29/i)).toBeInTheDocument();
   });
 
   test("names every third-party service we share data with", () => {
@@ -33,6 +33,14 @@ describe("Privacy page", () => {
       "Mapbox",
       "Visual Crossing",
       "Cloudflare",
+      "Anthropic",
+      "Nominatim",
+      "Apple Push Notification service",
+      "ntfy",
+      "Pushover",
+      "Fly.io",
+      "GitHub",
+      "Google Fonts",
     ];
     for (const name of required) {
       const matches = screen.getAllByText(new RegExp(name));
@@ -49,6 +57,27 @@ describe("Privacy page", () => {
     expect(mailtos[0].getAttribute("href")).toBe(
       "mailto:hello@campable.co",
     );
+  });
+});
+
+describe("Privacy page accuracy", () => {
+  // Each of these was wrong before 2026-11-29 (MAINT-16).
+  test("says Supabase handles sign-in only, not our database", () => {
+    renderPage(<Privacy />);
+    expect(screen.getByText(/sign-in only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/primary database/i)).not.toBeInTheDocument();
+  });
+
+  test("doesn't claim replays never contain anything you entered", () => {
+    renderPage(<Privacy />);
+    expect(screen.queryByText(/never contain what you entered/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/can appear in a replay/i)).toBeInTheDocument();
+  });
+
+  test("covers the iPhone app and account deletion billing", () => {
+    renderPage(<Privacy />);
+    expect(screen.getAllByText(/iPhone app/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/no refund for the rest of the billing period/i)).toBeInTheDocument();
   });
 });
 
