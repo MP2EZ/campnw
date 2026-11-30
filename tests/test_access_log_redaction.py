@@ -36,3 +36,10 @@ def test_path_without_query_is_unchanged():
 def test_filter_is_installed_on_uvicorn_access():
     filters = logging.getLogger("uvicorn.access").filters
     assert any(isinstance(f, api_module._AccessLogRedactor) for f in filters)
+
+
+def test_httpx_request_urls_stay_out_of_logs():
+    """httpx logs each request URL at INFO: Nominatim's ?q=<address>, Mapbox's
+    access_token and APNs device tokens. The server keeps it at WARNING."""
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING

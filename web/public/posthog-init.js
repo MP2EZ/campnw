@@ -41,6 +41,14 @@
     capture_exceptions: true,
     session_recording: {
       maskAllInputs: true,
+      // Replays record network requests. Drop every query string: search
+      // URLs carry the typed origin address and the question. SEC-16.
+      maskCapturedNetworkRequestFn: function (request) {
+        if (request && typeof request.name === 'string') {
+          request.name = request.name.split('?')[0];
+        }
+        return request;
+      },
     },
     before_send: function (event) {
       if (event) {
