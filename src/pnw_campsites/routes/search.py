@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from pnw_campsites.geo import is_known_base
+from pnw_campsites.geo import geocode_address, is_known_base
 from pnw_campsites.registry.models import BookingSystem
 from pnw_campsites.routes.deps import (
     _FACILITY_ID_RE,
@@ -471,6 +471,22 @@ def _require_origin_quota(request: Request, from_location: str | None) -> None:
         )
 
 
+async def _resolve_custom_origin(from_location: str | None) -> tuple[float, float] | None:
+    """Geocode a typed origin before the search starts, so a failure is a
+    labelled 422 rather than an empty or cut-off result, and never a 500
+    whose traceback carries the address (SEC-16). Known bases resolve in the
+    engine."""
+    if not from_location or is_known_base(from_location):
+        return None
+    try:
+        return await geocode_address(from_location)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="We couldn't find that starting address. Try a nearby town or a listed city.",
+        ) from None
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -535,6 +551,7 @@ async def search(
         equipment=equipment,
         rig_length=rig_length if equipment == "trailer" else None,
     )
+    query.from_coords = await _resolve_custom_origin(from_location)
 
     # Redact custom addresses in logs — only log known base names
     logged_from = (
@@ -679,6 +696,7 @@ async def search_stream(
         equipment=equipment,
         rig_length=rig_length if equipment == "trailer" else None,
     )
+    query.from_coords = await _resolve_custom_origin(from_location)
 
     async def event_generator():
         # An SSE comment, so headers go out now. Otherwise nothing reaches the
