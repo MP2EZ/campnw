@@ -12,10 +12,13 @@ const config: CapacitorConfig = {
     // Match the app's themed background so the launch-to-content transition
     // doesn't flash white.
     backgroundColor: "#f5f5f0",
-    // Inset the WebView's scroll view for the safe area so content clears the
-    // status bar / Dynamic Island. Default 'never' renders edge-to-edge under
-    // the status bar (and env(safe-area-inset-*) reports 0 in this setup).
-    contentInset: "always",
+    // Edge to edge: the page draws under the status bar and home indicator
+    // and clears them itself with env(safe-area-inset-*), which this mode
+    // reports. The sticky header and the tab bar extend their themed
+    // background into those strips (FEAT-17). "always" inset the scroll
+    // view instead, which left a fixed cream strip under the tab bar in dark
+    // mode and inset the bottom twice.
+    contentInset: "never",
   },
   plugins: {
     PushNotifications: {

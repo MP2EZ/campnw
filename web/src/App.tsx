@@ -1,6 +1,7 @@
 import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, lazy, Suspense } from "react";
 import { Helmet } from "react-helmet-async";
+import { Capacitor } from "@capacitor/core";
 import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { getPosthog, getRecommendations, track } from "./api";
 import type { Recommendation, SearchParams } from "./api";
@@ -15,7 +16,10 @@ import { UserMenu } from "./components/UserMenu";
 import { ProBadge } from "./components/ProBadge";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Lockup } from "./components/brand/Lockup";
-import { IconSun, IconMoon } from "./icons";
+import { IconSun, IconMoon, IconChevronLeft } from "./icons";
+import { TabBar } from "./components/TabBar";
+import { useNativeStatusBar } from "./hooks/useNativeStatusBar";
+import { routeInfo, TAB_ROOT } from "./lib/nativeNav";
 import { useAuth } from "./hooks/useAuth";
 import { useSearch } from "./hooks/useSearch";
 import type { SearchMode } from "./hooks/useSearch";
@@ -33,6 +37,7 @@ const About = lazy(() => import("./pages/About"));
 const ResultsPage = lazy(() => import("./results/ResultsPage"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
+const Account = lazy(() => import("./pages/Account"));
 import { Footer } from "./components/Footer";
 import { KNOWN_BASE_KEYS } from "./lib/bases";
 import { toIsoDate } from "./lib/dates";
@@ -148,6 +153,43 @@ export default function App() {
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
 
+  // The iOS app navigates like an app (FEAT-17): a tab bar, a back button on
+  // secondary pages, no hamburger or footer. The web is unchanged.
+  const native = Capacitor.isNativePlatform();
+  const route = routeInfo(location.pathname);
+  useNativeStatusBar(darkMode);
+  useEffect(() => {
+    if (native) document.documentElement.classList.add("native-app");
+  }, [native]);
+  // A swipe-back or a tab change must not leave the watchlist open over the
+  // page it left.
+  useEffect(() => {
+    setWatchPanelOpen(false);
+  }, [location.key]);
+  // Tell VoiceOver the page changed: focus the new page's heading. Not on
+  // first load, and not on the web, which keeps the browser's behavior.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (!native) return;
+    if (firstRoute.current) {
+      firstRoute.current = false;
+      return;
+    }
+    let tries = 0;
+    let frame = 0;
+    const focusHeading = () => {
+      const h1 = document.querySelector<HTMLElement>("main h1");
+      if (!h1) {
+        if (++tries < 30) frame = requestAnimationFrame(focusHeading);
+        return;
+      }
+      if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
+      h1.focus({ preventScroll: true });
+    };
+    frame = requestAnimationFrame(focusHeading);
+    return () => cancelAnimationFrame(frame);
+  }, [native, location.pathname]);
+
   const [mainMode, setMainMode] = useState<"search" | "plan">("search");
   // The search bar lives in the sticky header on the search page (P4b).
   const showBar = location.pathname === "/" && mainMode === "search";
@@ -217,6 +259,19 @@ export default function App() {
 
   useKeyboardShortcuts(shortcuts);
 
+  const toggleTheme = useCallback(() => {
+    setDarkMode((d) => !d);
+    track("dark_mode_toggled", { to: darkMode ? "light" : "dark" });
+  }, [darkMode]);
+
+  const goBack = () => {
+    if (route.root) return;
+    // No history (a cold start from an alert or a link): go to the parent.
+    if (location.key === "default") navigate(route.parent, { replace: true });
+    else navigate(-1);
+  };
+  const backLabel = route.root ? "" : route.tab === "trips" ? "Trips" : route.tab === "account" ? "Account" : "Search";
+
   return (
     <SearchContext.Provider value={searchContextValue}>
       <Helmet>
@@ -232,6 +287,15 @@ export default function App() {
       {/* Outside .app so it spans the window. Each page owns its h1 (the
           answer, on the search page), so the wordmark is a plain link. */}
       <header ref={headerRef} className={`app-header${showBar ? " has-search" : ""}`}>
+        {native && !route.root ? (
+        <div className="header-row native-back-row">
+          <button type="button" className="native-back" onClick={goBack} aria-label={`Back to ${backLabel}`}>
+            <IconChevronLeft className="icon" />
+            <span>{backLabel}</span>
+          </button>
+          {route.title && <span className="native-title" aria-hidden="true">{route.title}</span>}
+        </div>
+        ) : (
         <div className="header-row">
           <a href="/" className="wordmark-link" aria-label="Campable home"
             onClick={(e) => { e.preventDefault(); resetSearch(); navigate("/"); }}>
@@ -243,6 +307,7 @@ export default function App() {
                 userDefaults={user ? { from: resolveHomeBase(user.home_base) || user.default_from, nights: user.default_nights } : undefined} />
             </div>
           )}
+          {!native && (
           <div className="header-actions">
             <nav className="header-secondary" aria-label="Main navigation">
               {user && (
@@ -330,7 +395,9 @@ export default function App() {
               )}
             </div>
           </div>
+          )}
         </div>
+        )}
       </header>
 
       <div className="app">
@@ -385,6 +452,7 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
+        <Route path="/account" element={<Account darkMode={darkMode} onToggleTheme={toggleTheme} />} />
         <Route path="/" element={
           <div className={showBar ? "home-frame home-frame--wide" : "home-frame"}>
           <div className="mode-tabs" role="tablist" aria-label="Discovery mode">
@@ -439,8 +507,21 @@ export default function App() {
       </main>
       </Suspense>
       </ErrorBoundary>
-      <Footer />
+      {!native && <Footer />}
     </div>
+    {native && (
+      <TabBar
+        onWatchlist={() => { setWatchPanelOpen(true); track("watchlist_opened", {}); }}
+        onReselect={(tab) => {
+          if (tab === "search") {
+            resetSearch();
+            setMainMode("search");
+          }
+          navigate(TAB_ROOT[tab], { replace: true });
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    )}
     </SearchContext.Provider>
   );
 }
