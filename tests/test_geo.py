@@ -6,6 +6,7 @@ import respx
 
 from pnw_campsites.geo import (
     KNOWN_BASES,
+    GeocodeError,
     estimated_drive_minutes,
     format_drive_time,
     geocode_address,
@@ -199,10 +200,34 @@ class TestGeocodeAddress:
             "https://nominatim.openstreetmap.org/search",
             params={"q": "Nonexistent", "format": "json", "limit": 1},
         ).mock(return_value=httpx.Response(200, json=[]))
-        with pytest.raises(
-            ValueError, match="Could not geocode address: 'Nonexistent'"
-        ):
+        with pytest.raises(GeocodeError) as exc:
             await geocode_address("Nonexistent")
+        # The message reaches logs and PostHog's exception list: never the
+        # address the user typed (SEC-16).
+        assert "Nonexistent" not in str(exc.value)
+
+    @respx.mock
+    async def test_upstream_error_hides_the_address(self):
+        respx.get("https://nominatim.openstreetmap.org/search").mock(
+            return_value=httpx.Response(503),
+        )
+        with pytest.raises(GeocodeError) as exc:
+            await geocode_address("123 Main St, Tacoma")
+        assert "Main" not in str(exc.value)
+        # raise_for_status's message carries the ?q= URL; it must not ride
+        # along as the cause or context in a traceback.
+        assert exc.value.__cause__ is None
+        assert exc.value.__suppress_context__ is True
+
+    @respx.mock
+    async def test_network_error_hides_the_address(self):
+        respx.get("https://nominatim.openstreetmap.org/search").mock(
+            side_effect=httpx.ConnectError("boom"),
+        )
+        with pytest.raises(GeocodeError) as exc:
+            await geocode_address("123 Main St, Tacoma")
+        assert "Main" not in str(exc.value)
+        assert exc.value.__suppress_context__ is True
 
     @respx.mock
     async def test_uses_user_agent_header(self):

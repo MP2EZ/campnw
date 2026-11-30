@@ -99,28 +99,37 @@ _geocode_cache: dict[str, tuple[float, float]] = {}
 _GEOCODE_CACHE_SIZE = 512
 
 
+class GeocodeError(ValueError):
+    """An address couldn't be geocoded. The message never contains the
+    address, and the httpx error (whose message holds the ?q= URL) is not
+    chained: both reach logs and PostHog's exception capture (SEC-16)."""
+
+
 async def geocode_address(address: str) -> tuple[float, float]:
     """Geocode an address via Nominatim. Returns (lat, lon).
 
-    Raises ValueError if the address can't be resolved.
+    Raises GeocodeError if the address can't be resolved.
     """
     if not address.strip() or len(address) > 200:
         raise ValueError("Address must be 1-200 characters")
     key = " ".join(address.lower().split())
     if key in _geocode_cache:
         return _geocode_cache[key]
-    async with httpx.AsyncClient() as client:
-        resp = await client.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={"q": address, "format": "json", "limit": 1},
-            headers={"User-Agent": "PNW-Campsites/1.0 (personal camping tool)"},
-            timeout=10.0,
-        )
-        resp.raise_for_status()
-        results = resp.json()
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": address, "format": "json", "limit": 1},
+                headers={"User-Agent": "PNW-Campsites/1.0 (personal camping tool)"},
+                timeout=10.0,
+            )
+            resp.raise_for_status()
+            results = resp.json()
+    except (httpx.HTTPError, ValueError) as e:
+        raise GeocodeError(f"Geocoding failed ({type(e).__name__})") from None
 
     if not results:
-        raise ValueError(f"Could not geocode address: '{address}'")
+        raise GeocodeError("Could not geocode that address")
 
     coords = float(results[0]["lat"]), float(results[0]["lon"])
     if len(_geocode_cache) >= _GEOCODE_CACHE_SIZE:
