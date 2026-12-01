@@ -39,6 +39,37 @@ describe("posthog-init before_send", () => {
     expect((out.$set_once as Record<string, string>).$initial_current_url).toContain("from=custom");
   });
 
+  // DEBUG-39: posthog-js 1.455 copies the session's first URL and referrer
+  // onto every event as $session_entry_url / $session_entry_referrer.
+  test("scrubs every URL property, including session entry URLs", () => {
+    const leaky = "https://campable.co/?from=12+Elm+St%2C+Olympia&q=near+my+house&state=WA";
+    const urlKeys = [
+      "$current_url",
+      "$referrer",
+      "$session_entry_url",
+      "$session_entry_referrer",
+      "$initial_current_url",
+      "$initial_referrer",
+      "$some_future_url",
+    ];
+    const props = () => Object.fromEntries(urlKeys.map((k) => [k, leaky]));
+    const out = send(props(), { $set: props(), $set_once: props() });
+    for (const bag of [out.properties, out.$set, out.$set_once] as Record<string, string>[]) {
+      for (const key of urlKeys) {
+        expect(bag[key], key).not.toMatch(/Elm|Olympia|near/i);
+        const url = new URL(bag[key]);
+        expect(url.searchParams.get("from"), key).toBe("custom");
+        expect(url.searchParams.get("q"), key).toBe("redacted");
+        expect(url.searchParams.get("state"), key).toBe("WA");
+      }
+    }
+  });
+
+  test("leaves a non-URL string that mentions an address alone", () => {
+    const out = send({ label: "from=1 Main St" });
+    expect((out.properties as Record<string, string>).label).toBe("from=1 Main St");
+  });
+
   test("leaves non-URL values and missing properties alone", () => {
     expect(send({ $current_url: "not a url" }).properties).toEqual({ $current_url: "not a url" });
     expect(loadConfig().before_send({ event: "x" })).toEqual({ event: "x" });

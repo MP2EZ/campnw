@@ -18,10 +18,14 @@ if (!phNative) {
   // server keeps custom addresses out of its logs; keep them out of analytics
   // too. Known bases (web/src/lib/bases.ts) are kept. SEC-16.
   var KNOWN_BASES = ['seattle', 'bellevue', 'portland', 'spokane', 'bellingham', 'bend', 'bozeman', 'missoula', 'jackson', 'sacramento', 'reno', 'moscow'];
-  var URL_PROPS = ['$current_url', '$referrer', '$initial_current_url', '$initial_referrer'];
+  // Every http(s) URL value is scrubbed, not a named list: posthog-js adds URL
+  // props of its own ($session_entry_url and $session_entry_referrer copy the
+  // session's first page onto every event, DEBUG-39), and a list misses the
+  // next one. Only the address and question params change.
+  var ABSOLUTE_URL = /^https?:\/\//i;
 
   function scrubUrl(value) {
-    if (typeof value !== 'string') return value;
+    if (typeof value !== 'string' || !ABSOLUTE_URL.test(value)) return value;
     var url;
     try { url = new URL(value); } catch (e) { return value; }
     ['from', 'from_location'].forEach(function (key) {
@@ -34,8 +38,8 @@ if (!phNative) {
 
   function scrubProps(props) {
     if (!props) return;
-    URL_PROPS.forEach(function (key) {
-      if (key in props) props[key] = scrubUrl(props[key]);
+    Object.keys(props).forEach(function (key) {
+      props[key] = scrubUrl(props[key]);
     });
   }
 
