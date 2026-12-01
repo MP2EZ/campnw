@@ -32,6 +32,7 @@ describe("useNativePushSync", () => {
   test("registers on sign-in when notifications are allowed", async () => {
     renderHook(() => useNativePushSync(7));
     await waitFor(() => expect(native.register).toHaveBeenCalledTimes(1));
+    expect(native.register).toHaveBeenCalledWith("sign_in");
   });
 
   test("signed out: registers nothing", async () => {
@@ -49,6 +50,7 @@ describe("useNativePushSync", () => {
     native.permission = "granted";
     returnToApp();
     await waitFor(() => expect(native.register).toHaveBeenCalledTimes(1));
+    expect(native.register).toHaveBeenCalledWith("app_return");
   });
 
   test("already registered: returning doesn't register again", async () => {

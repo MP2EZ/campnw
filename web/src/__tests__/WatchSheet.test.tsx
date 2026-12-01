@@ -242,6 +242,17 @@ describe("WatchSheet in release mode", () => {
       expect(onClose).toHaveBeenCalled();
     });
 
+    test("watch_created counts permission and registration separately", async () => {
+      push.state = { ...push.state, native: true, permission: "granted", subscribed: false, alerts: "failed" };
+      renderSheet();
+      await userEvent.click(screen.getByRole("button", { name: /Start watching/ }));
+      await screen.findByText(/Couldn't set up alerts on this phone/);
+      expect(api.track).toHaveBeenCalledWith("watch_created", expect.objectContaining({
+        push_already_granted: 1,
+        push_registered: 0,
+      }));
+    });
+
     test("allowed and still setting up: doesn't claim alerts are on", async () => {
       push.state = { ...push.state, native: true, permission: "granted", alerts: "setting-up" };
       renderSheet();
