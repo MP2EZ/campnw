@@ -2983,6 +2983,12 @@ a.header-btn {
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-2));
 }
 
+/* App moves focus to each new page's h1 for VoiceOver; that's not a
+   keyboard focus, so no ring. */
+.native-app main h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .tab-bar {
   position: fixed;
   left: 0;
