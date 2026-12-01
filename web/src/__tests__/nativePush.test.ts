@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe("nativePush", () => {
   test("asks, registers with APNs, and sends the token to the API", async () => {
-    expect(await requestNativePush()).toBe("granted");
+    expect(await requestNativePush("prompt")).toBe("granted");
     expect(api.registerDeviceToken).toHaveBeenCalledWith(TOKEN);
     expect(prefs.store["campable-apns-token"]).toBe(TOKEN);
     expect(plugin.listeners).toEqual({});
@@ -67,7 +67,7 @@ describe("nativePush", () => {
 
   test("a refusal registers nothing", async () => {
     plugin.afterRequest = "denied";
-    expect(await requestNativePush()).toBe("denied");
+    expect(await requestNativePush("prompt")).toBe("denied");
     expect(plugin.register).not.toHaveBeenCalled();
     expect(api.registerDeviceToken).not.toHaveBeenCalled();
   });
@@ -75,7 +75,7 @@ describe("nativePush", () => {
   test("already denied: no second prompt", async () => {
     plugin.receive = "denied";
     expect(await nativePermission()).toBe("denied");
-    expect(await requestNativePush()).toBe("denied");
+    expect(await requestNativePush("prompt")).toBe("denied");
     expect(plugin.register).not.toHaveBeenCalled();
   });
 
@@ -83,7 +83,7 @@ describe("nativePush", () => {
     plugin.register.mockImplementation(async () => {
       setTimeout(() => plugin.listeners.registrationError?.({ error: "no aps-environment" }), 0);
     });
-    await expect(requestNativePush()).rejects.toThrow("APNs registration failed");
+    await expect(requestNativePush("prompt")).rejects.toThrow("APNs registration failed");
     expect(api.registerDeviceToken).not.toHaveBeenCalled();
   });
 
@@ -100,10 +100,16 @@ describe("nativePush", () => {
   });
 
   describe("registration state", () => {
+    test("success is counted, with what started it, and no token", async () => {
+      await requestNativePush("prompt");
+      expect(api.track).toHaveBeenCalledWith("push_registered", { trigger: "prompt" });
+      expect(JSON.stringify(api.track.mock.calls)).not.toContain(TOKEN);
+    });
+
     test("registered only after the API stored the token", async () => {
       const seen: string[] = [];
       const off = nativeRegistration.subscribe(() => seen.push(nativeRegistration.get()));
-      await requestNativePush();
+      await requestNativePush("prompt");
       off();
       expect(seen).toEqual(["pending", "registered"]);
       expect(nativeRegistration.get()).toBe("registered");
@@ -114,18 +120,19 @@ describe("nativePush", () => {
       plugin.register.mockImplementation(async () => {
         setTimeout(() => plugin.listeners.registrationError?.({ error: "x" }), 0);
       });
-      await expect(registerNativePush()).rejects.toThrow();
+      await expect(registerNativePush("sign_in")).rejects.toThrow();
       expect(nativeRegistration.get()).toBe("failed");
-      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "apns" });
+      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "apns", trigger: "sign_in" });
     });
 
     test("an API failure after APNs answered marks it failed", async () => {
       plugin.receive = "granted";
       api.registerDeviceToken.mockRejectedValue(new Error("401"));
-      await expect(registerNativePush()).rejects.toThrow("401");
+      await expect(registerNativePush("retry")).rejects.toThrow("401");
       expect(nativeRegistration.get()).toBe("failed");
       expect(prefs.store["campable-apns-token"]).toBeUndefined();
-      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "api" });
+      expect(api.track).toHaveBeenCalledWith("push_registration_failed", { stage: "api", trigger: "retry" });
+      expect(api.track).not.toHaveBeenCalledWith("push_registered", expect.anything());
     });
 
     test("an older attempt finishing late doesn't overwrite a newer one", async () => {
@@ -134,9 +141,9 @@ describe("nativePush", () => {
       api.registerDeviceToken
         .mockImplementationOnce(() => new Promise((_, reject) => { failFirst = reject; }))
         .mockResolvedValueOnce(undefined);
-      const first = registerNativePush();
+      const first = registerNativePush("sign_in");
       await vi.waitFor(() => expect(api.registerDeviceToken).toHaveBeenCalledTimes(1));
-      await registerNativePush();
+      await registerNativePush("sign_in");
       expect(nativeRegistration.get()).toBe("registered");
       failFirst(new Error("late"));
       await expect(first).rejects.toThrow("late");
@@ -144,7 +151,7 @@ describe("nativePush", () => {
     });
 
     test("sign-out resets it", async () => {
-      await requestNativePush();
+      await requestNativePush("prompt");
       await unregisterNativePush();
       expect(nativeRegistration.get()).toBe("idle");
     });

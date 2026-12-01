@@ -94,16 +94,24 @@ export function usePushNotifications() {
   const subscribe = useCallback(async (): Promise<boolean> => {
     if (isNativePush()) {
       const prior = await nativePermission().catch(() => "default" as const);
+      // With permission already granted this is Retry: no prompt shows, so
+      // it reports only the registration outcome (nativePush), not a grant.
+      const asked = prior !== "granted";
+      const report = (result: NotificationPermission) => {
+        if (asked) track("push_permission_result", { result, prior_permission: prior, platform: "ios_native" });
+      };
       try {
-        const result = await requestNativePush();
+        const result = await requestNativePush(asked ? "prompt" : "retry");
         setNativePerm(result);
-        track("push_permission_result", { result, prior_permission: prior, platform: "ios_native" });
+        report(result);
         return result === "granted";
       } catch {
         // Registration failed (no network, APNs unreachable, API error).
         // Permission may still be granted; alerts reads "failed" and the
         // sheet and watchlist offer Retry. The next sign-in also retries.
-        setNativePerm(await nativePermission().catch(() => "default" as const));
+        const result = await nativePermission().catch(() => "default" as const);
+        setNativePerm(result);
+        report(result);
         return false;
       }
     }
@@ -121,13 +129,16 @@ export function usePushNotifications() {
     // Push permission is the single gate on whether a watch can ever deliver
     // value. The result was discarded, so "watches created" overstated the
     // reachable alert audience by an unknown factor.
-    track("push_permission_result", {
-      result,
-      // Read from the browser rather than the React state the callback closes
-      // over: subscribe() is intentionally dep-free so its identity stays
-      // stable, and the state can lag the real permission.
-      prior_permission: priorPermission,
-    });
+    // Already granted means no prompt showed: counting it would inflate grants.
+    if (priorPermission !== "granted") {
+      track("push_permission_result", {
+        result,
+        // Read from the browser rather than the React state the callback closes
+        // over: subscribe() is intentionally dep-free so its identity stays
+        // stable, and the state can lag the real permission.
+        prior_permission: priorPermission,
+      });
+    }
     if (result !== "granted") return false;
 
     const subscription = await registration.pushManager.subscribe({

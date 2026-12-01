@@ -20,7 +20,7 @@ export function useNativePushSync(userId: number | null | undefined): void {
         .then((p) => {
           if (p !== "granted" || cancelled) return;
           if (onlyIfIdle && nativeRegistration.get() !== "idle") return;
-          return registerNativePush();
+          return registerNativePush(onlyIfIdle ? "app_return" : "sign_in");
         })
         .catch(() => {
           // registerNativePush marked it failed; the UI offers Retry.

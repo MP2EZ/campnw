@@ -75,9 +75,15 @@ async function nextToken(): Promise<string> {
   }
 }
 
+/** What started a registration: the user allowing at our prompt, Retry with
+ * permission already granted, a sign-in, or a return to the app after
+ * allowing in iOS Settings. Registration outcomes are counted apart from
+ * permission so a Retry doesn't read as a new grant. */
+export type RegistrationTrigger = "prompt" | "retry" | "sign_in" | "app_return";
+
 /** With permission already granted, send this phone's token to the API for
  * the signed-in user. Also moves the phone to whoever signed in last. */
-export async function registerNativePush(): Promise<void> {
+export async function registerNativePush(trigger: RegistrationTrigger): Promise<void> {
   // Only the latest attempt reports: a slow failure mustn't undo a newer success.
   const mine = ++attempt;
   const report = (next: NativeRegistration) => {
@@ -91,21 +97,22 @@ export async function registerNativePush(): Promise<void> {
     await registerDeviceToken(token);
     await Preferences.set({ key: TOKEN_KEY, value: token });
     report("registered");
+    track("push_registered", { trigger });
   } catch (e) {
     report("failed");
-    track("push_registration_failed", { stage });
+    track("push_registration_failed", { stage, trigger });
     throw e;
   }
 }
 
 /** Show the system prompt if iOS hasn't asked yet, then register. iOS shows
  * that prompt once per install, so callers explain first. */
-export async function requestNativePush(): Promise<PushPermission> {
+export async function requestNativePush(trigger: RegistrationTrigger): Promise<PushPermission> {
   let permission = await nativePermission();
   if (permission === "default") {
     permission = toPermission((await PushNotifications.requestPermissions()).receive);
   }
-  if (permission === "granted") await registerNativePush();
+  if (permission === "granted") await registerNativePush(trigger);
   return permission;
 }
 

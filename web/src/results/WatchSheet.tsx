@@ -133,7 +133,9 @@ export function WatchSheet({ place, params, mode = "watch", stays, initial, from
         end_date: req.end_date,
         min_nights: req.min_nights ?? 1,
         notification_channel: push.native ? "apns" : "web_push",
-        push_already_granted: push.subscribed ? 1 : 0,
+        push_already_granted: push.permission === "granted" ? 1 : 0,
+        // iOS: token reached our API. Web: browser subscription saved.
+        push_registered: push.subscribed ? 1 : 0,
         ...(req.releases_on ? { releases_on: req.releases_on } : {}),
       });
       setDone(true);
