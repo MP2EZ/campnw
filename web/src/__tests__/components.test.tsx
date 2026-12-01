@@ -8,6 +8,7 @@ vi.mock("../api", () => ({
 const authMocks = vi.hoisted(() => ({
   signup: vi.fn(),
   resendConfirmation: vi.fn(),
+  updateProfile: vi.fn(),
 }));
 
 vi.mock("../hooks/useAuth", () => ({
@@ -19,7 +20,7 @@ vi.mock("../hooks/useAuth", () => ({
     signup: authMocks.signup,
     resendConfirmation: authMocks.resendConfirmation,
     logout: vi.fn(),
-    updateProfile: vi.fn().mockResolvedValue(undefined),
+    updateProfile: authMocks.updateProfile,
     refresh: vi.fn(),
   }),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -30,7 +31,91 @@ import { AuthModal } from "../components/AuthModal";
 import { track } from "../api";
 
 describe("OnboardingModal", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authMocks.updateProfile.mockReset().mockResolvedValue(undefined);
+  });
+
+  async function toStep2() {
+    fireEvent.click(screen.getByText("Next"));
+    await waitFor(() => expect(screen.getByText("Step 2 of 2")).toBeInTheDocument());
+  }
+
+  // DEBUG-38: a failed PATCH left Done on "Saving..." forever, with no way out.
+  test("a failed save on Done shows an error and leaves Done and Skip usable", async () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    await toStep2();
+    authMocks.updateProfile.mockRejectedValueOnce(new Error("Update failed: 500"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't save/i);
+    expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith("onboarding_completed", expect.anything());
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test("Done can be retried after a failed save", async () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    await toStep2();
+    authMocks.updateProfile.mockRejectedValueOnce(new Error("Update failed: 500"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("a failed home base save shows an error and keeps Next and Skip usable", async () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    authMocks.updateProfile.mockRejectedValueOnce(new Error("Update failed: 500"));
+    fireEvent.change(screen.getByLabelText("Home base city"), { target: { value: "Seattle, WA" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't save/i);
+    expect(screen.getByText("Step 1 of 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test("Skip closes at once, even when saving the skip fails", async () => {
+    const onClose = vi.fn();
+    authMocks.updateProfile.mockRejectedValue(new Error("Update failed: 500"));
+    render(<OnboardingModal onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(authMocks.updateProfile).toHaveBeenCalledWith({ onboarding_complete: true });
+    expect(track).toHaveBeenCalledWith("onboarding_skipped", { step: 1 });
+  });
+
+  test("Skip still closes while Done is saving", async () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    await toStep2();
+    authMocks.updateProfile.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test("Next moves focus to the step 2 heading", async () => {
+    render(<OnboardingModal onClose={vi.fn()} />);
+    await toStep2();
+    expect(screen.getByRole("heading", { name: /pick your favorite camping styles/i })).toHaveFocus();
+  });
 
   test("renders step 1 with home base input", () => {
     render(<OnboardingModal onClose={vi.fn()} />);

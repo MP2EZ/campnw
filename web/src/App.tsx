@@ -4,7 +4,7 @@ import { Helmet } from "react-helmet-async";
 import { Capacitor } from "@capacitor/core";
 import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { getPosthog, getRecommendations, track } from "./api";
-import type { Recommendation, SearchParams } from "./api";
+import type { Recommendation, SearchParams, UserData } from "./api";
 import { WatchPanel } from "./components/WatchPanel";
 import { PushAlertSheet } from "./components/PushAlertSheet";
 import { usePendingAlert } from "./lib/pushAlerts";
@@ -137,6 +137,9 @@ export default function App() {
   useNativePushSync(user?.id);
   const [pushAlert, clearPushAlert] = usePendingAlert();
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  // Closing onboarding hides it for this user even if the save that marks it
+  // done failed; it comes back next launch rather than trapping them now.
+  const [onboardingClosedFor, setOnboardingClosedFor] = useState<UserData["id"] | null>(null);
   const [authEntryPoint, setAuthEntryPoint] = useState("unknown");
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   // Pages (Trips, Pricing) ask for the sign-in modal through an event.
@@ -434,8 +437,8 @@ export default function App() {
             onClose={() => setAuthModalOpen(false)}
           />
         )}
-        {user && !user.onboarding_complete && (
-          <OnboardingModal onClose={() => {}} />
+        {user && !user.onboarding_complete && onboardingClosedFor !== user.id && (
+          <OnboardingModal onClose={() => setOnboardingClosedFor(user.id)} />
         )}
         {helpModalOpen && (
           <ShortcutHelpModal
