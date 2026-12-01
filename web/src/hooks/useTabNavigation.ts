@@ -31,6 +31,10 @@ export function useTabNavigation(native: boolean): (tab: Tab) => void {
   // you left it on, so Back and the swipe walk that tab's pages only.
   return useCallback((tab: Tab) => {
     const [first, ...rest] = entriesFor(stacks.current, tab);
+    // The router may report only the last of these steps, coming from the
+    // other tab: record the tab's root as where it came from, so restoring
+    // the tab's pages isn't read as a jump in from another tab.
+    from.current = first;
     navigate(first, { replace: true });
     for (const path of rest) navigate(path);
   }, [navigate]);
