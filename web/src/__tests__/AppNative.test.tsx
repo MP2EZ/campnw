@@ -86,17 +86,35 @@ describe("App in the iOS shell", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  // Navigation can land a render later: wait for each page, not just the click.
+  const at = (path: string | RegExp) =>
+    waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(path));
+
   test("each tab keeps its own pages", async () => {
     renderAt("/account");
     await userEvent.click(await screen.findByRole("link", { name: "Privacy" }));
+    await at("/privacy");
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
     await userEvent.click(within(tabs).getByRole("link", { name: "Search" }));
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    await at(/^\/$/);
     await userEvent.click(within(tabs).getByRole("link", { name: "Account" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/privacy");
+    await at("/privacy");
     // Back walks the Account tab's pages, not Search.
     await userEvent.click(await screen.findByRole("button", { name: "Back to Account" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/account");
+    await at(/^\/account$/);
+  });
+
+  test("a tab keeps its page through repeated switches", async () => {
+    renderAt("/account");
+    await userEvent.click(await screen.findByRole("link", { name: "Privacy" }));
+    await at("/privacy");
+    const tabs = screen.getByRole("navigation", { name: "Tabs" });
+    for (let i = 0; i < 3; i++) {
+      await userEvent.click(within(tabs).getByRole("link", { name: "Search" }));
+      await at(/^\/$/);
+      await userEvent.click(within(tabs).getByRole("link", { name: "Account" }));
+      await at("/privacy");
+    }
   });
 
   test("tapping the tab you're on goes to its root", async () => {
