@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { createShareLink, track } from "../api";
 
 interface ShareButtonProps {
@@ -16,7 +17,9 @@ export function ShareButton({ watchId, tripId }: ShareButtonProps) {
         watch_id: watchId,
         trip_id: tripId,
       });
-      const url = `${window.location.origin}/shared/${uuid}`;
+      // The app's own origin is capacitor://localhost: share the site's link.
+      const origin = Capacitor.isNativePlatform() ? "https://campable.co" : window.location.origin;
+      const url = `${origin}/shared/${uuid}`;
       await navigator.clipboard.writeText(url);
       setStatus("copied");
       track("share_link_created", { type: watchId ? "watch" : "trip" });
@@ -27,7 +30,7 @@ export function ShareButton({ watchId, tripId }: ShareButtonProps) {
   };
 
   if (status === "copied") {
-    return <span className="share-copied">Link copied</span>;
+    return <span className="share-copied" role="status">Link copied</span>;
   }
 
   return (

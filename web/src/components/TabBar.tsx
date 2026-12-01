@@ -3,34 +3,40 @@ import { Link, useLocation } from "react-router-dom";
 import { IconBell, IconSearch, IconTent, IconUser } from "../icons";
 import { routeInfo, TAB_ROOT, type Tab } from "../lib/nativeNav";
 
-type RouteTab = Exclude<Tab, "watchlist">;
-
-/** The iOS app's bottom tab bar (FEAT-17). Search, Trips and Account are
- * routes; Watchlist opens the watchlist sheet, so it is a button. Tapping the
- * tab you're on takes that tab back to its root. */
+/** The iOS app's bottom tab bar (FEAT-17). Each tab is a route with its own
+ * page stack (FEAT-34): switching asks App to rebuild that tab's pages, and
+ * tapping the tab you're on takes it back to its root. */
 export function TabBar({
-  onWatchlist,
+  onSelect,
   onReselect,
 }: {
-  onWatchlist: () => void;
-  onReselect: (tab: RouteTab) => void;
+  onSelect: (tab: Tab) => void;
+  onReselect: (tab: Tab) => void;
 }) {
   const { pathname } = useLocation();
   const info = routeInfo(pathname);
   const typing = useTyping();
 
-  const tab = (id: RouteTab, label: string, icon: ReactNode) => {
+  // Typing hides the bar, so whatever sits on it (the chat input, the Map
+  // pill, the page's bottom padding) drops to the keyboard instead.
+  useEffect(() => {
+    document.documentElement.classList.toggle("tabbar-hidden", typing);
+    return () => document.documentElement.classList.remove("tabbar-hidden");
+  }, [typing]);
+
+  const tab = (id: Tab, label: string, icon: ReactNode) => {
     const current = info.tab === id;
     return (
       <Link
         to={TAB_ROOT[id]}
         replace
         className={`tab-bar-item${current ? " is-current" : ""}`}
-        aria-current={current && info.root ? "page" : undefined}
+        // The tab you're in, on its root or a page within it.
+        aria-current={current ? (info.root ? "page" : "true") : undefined}
         onClick={(e: MouseEvent) => {
-          if (!current) return;
           e.preventDefault();
-          onReselect(id);
+          if (current) onReselect(id);
+          else onSelect(id);
         }}
       >
         <span className="tab-bar-icon">{icon}</span>
@@ -42,10 +48,7 @@ export function TabBar({
   return (
     <nav className="tab-bar" aria-label="Tabs" hidden={typing}>
       {tab("search", "Search", <IconSearch className="icon" />)}
-      <button type="button" className="tab-bar-item" aria-haspopup="dialog" onClick={onWatchlist}>
-        <span className="tab-bar-icon"><IconBell className="icon" /></span>
-        <span className="tab-bar-label">Watchlist</span>
-      </button>
+      {tab("watchlist", "Watchlist", <IconBell className="icon" />)}
       {tab("trips", "Trips", <IconTent className="icon" />)}
       {tab("account", "Account", <IconUser className="icon" />)}
     </nav>

@@ -34,5 +34,75 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 class AppViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         webView?.allowsBackForwardNavigationGestures = true
+        bridge?.registerPluginInstance(NavGesturePlugin())
+        bridge?.registerPluginInstance(ShareFilePlugin())
+    }
+}
+
+// The WebView has one history for all tabs, so on a tab's root page a swipe
+// would land on another tab's page. The app turns the gesture off on tab
+// roots and on for pages pushed within a tab (FEAT-34, web/src/lib/nativeGesture.ts).
+// Kept in this file so it needs no Xcode project change.
+@objc(NavGesturePlugin)
+class NavGesturePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "NavGesturePlugin"
+    let jsName = "NavGesture"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setBackGesture", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func setBackGesture(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? true
+        DispatchQueue.main.async {
+            self.bridge?.webView?.allowsBackForwardNavigationGestures = enabled
+            call.resolve()
+        }
+    }
+}
+
+// "Export data" in the app's Account tab: a blob download does nothing in a
+// WebView, so the app hands the JSON to the iOS share sheet as a file (Save to
+// Files, AirDrop, Mail). The temporary copy is deleted when the sheet closes
+// (FEAT-34, web/src/lib/shareFile.ts).
+@objc(ShareFilePlugin)
+class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "ShareFilePlugin"
+    let jsName = "ShareFile"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func share(_ call: CAPPluginCall) {
+        guard let filename = call.getString("filename"), let text = call.getString("text") else {
+            call.reject("filename and text are required")
+            return
+        }
+        let name = (filename as NSString).lastPathComponent
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            call.reject("Couldn't prepare the file")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else {
+                try? FileManager.default.removeItem(at: url)
+                call.reject("Nothing to show the share sheet from")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = vc.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
+            sheet.completionWithItemsHandler = { _, completed, _, error in
+                try? FileManager.default.removeItem(at: url)
+                if let error = error {
+                    call.reject(error.localizedDescription)
+                } else {
+                    call.resolve(["completed": completed])
+                }
+            }
+            vc.present(sheet, animated: true)
+        }
     }
 }

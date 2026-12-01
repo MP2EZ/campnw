@@ -4,6 +4,7 @@ import { routeInfo } from "../lib/nativeNav";
 describe("routeInfo", () => {
   test.each([
     ["/", "search"],
+    ["/watchlist", "watchlist"],
     ["/trips", "trips"],
     ["/account", "account"],
   ])("%s is the root of the %s tab", (path, tab) => {

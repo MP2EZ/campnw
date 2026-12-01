@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   logout: vi.fn(async () => {}),
   deleteAccount: vi.fn(async () => {}),
   requestSignIn: vi.fn(),
+  exportData: vi.fn(async () => ({ watches: [] }) as unknown),
+  shareTextFile: vi.fn(async () => true),
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => state.native } }));
@@ -24,10 +26,12 @@ vi.mock("../hooks/useBilling", () => ({
     startCheckout: vi.fn(),
   }),
 }));
-vi.mock("../api", () => ({ deleteAccount: state.deleteAccount, exportData: vi.fn() }));
+vi.mock("../api", () => ({ deleteAccount: state.deleteAccount, exportData: state.exportData }));
+vi.mock("../lib/shareFile", () => ({ shareTextFile: state.shareTextFile }));
 vi.mock("../lib/signIn", () => ({ requestSignIn: state.requestSignIn }));
 
 import Account from "../pages/Account";
+import type { ThemePref } from "../lib/theme";
 
 const USER = {
   id: 1,
@@ -38,13 +42,13 @@ const USER = {
   default_nights: 2,
 };
 
-function renderAccount(darkMode = false, onToggleTheme = vi.fn()) {
+function renderAccount(themePref: ThemePref = "system", onThemeChange = vi.fn()) {
   render(
     <MemoryRouter>
-      <Account darkMode={darkMode} onToggleTheme={onToggleTheme} />
+      <Account themePref={themePref} onThemeChange={onThemeChange} />
     </MemoryRouter>,
   );
-  return { onToggleTheme };
+  return { onThemeChange };
 }
 
 beforeEach(() => {
@@ -54,6 +58,9 @@ beforeEach(() => {
   state.logout.mockClear();
   state.deleteAccount.mockClear();
   state.requestSignIn.mockClear();
+  state.exportData.mockClear();
+  state.exportData.mockImplementation(async () => ({ watches: [] }));
+  state.shareTextFile.mockClear();
 });
 
 describe("Account tab", () => {
@@ -75,12 +82,14 @@ describe("Account tab", () => {
     expect(hrefs).toEqual(["/about", "/privacy", "/terms", "mailto:hello@campable.co"]);
   });
 
-  test("the theme switch reflects and toggles the theme", async () => {
-    const { onToggleTheme } = renderAccount(true);
-    const toggle = screen.getByRole("checkbox", { name: /dark mode/i });
-    expect(toggle).toBeChecked();
-    await userEvent.click(toggle);
-    expect(onToggleTheme).toHaveBeenCalledOnce();
+  test("Appearance is a System / Light / Dark choice showing the current one", async () => {
+    const { onThemeChange } = renderAccount("dark");
+    const group = screen.getByRole("radiogroup", { name: "Appearance" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(["system", "light", "dark"]);
+    expect(within(group).getByRole("radio", { name: "Dark" })).toBeChecked();
+    await userEvent.click(within(group).getByRole("radio", { name: /System/ }));
+    expect(onThemeChange).toHaveBeenCalledWith("system");
   });
 
   test("signed in: shows the account and signs out", async () => {
@@ -99,17 +108,33 @@ describe("Account tab", () => {
     expect(screen.queryByRole("button", { name: "Upgrade to Pro" })).toBeNull();
   });
 
-  test("export is hidden in the iOS app, where a download does nothing", () => {
+  test("in the iOS app, export hands the file to the share sheet", async () => {
     state.user = USER;
     renderAccount();
-    expect(screen.queryByRole("button", { name: /export/i })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Export data" }));
+    expect(state.shareTextFile).toHaveBeenCalledWith("campable-data.json", JSON.stringify({ watches: [] }, null, 2));
   });
 
-  test("export stays on the web", () => {
+  test("a failed export says so", async () => {
+    state.user = USER;
+    state.exportData.mockImplementation(async () => { throw new Error("500"); });
+    renderAccount();
+    await userEvent.click(screen.getByRole("button", { name: "Export data" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't export your data");
+    expect(state.shareTextFile).not.toHaveBeenCalled();
+  });
+
+  test("export on the web downloads, without the share sheet", async () => {
     state.user = USER;
     state.native = false;
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     renderAccount();
-    expect(screen.getByRole("button", { name: /export/i })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Export data" }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(state.shareTextFile).not.toHaveBeenCalled();
+    click.mockRestore();
   });
 
   test("delete is a separate confirmation step", async () => {
