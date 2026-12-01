@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 
@@ -26,6 +26,8 @@ vi.mock("../hooks/useBilling", () => ({
   }),
 }));
 vi.mock("../hooks/useNativePushSync", () => ({ useNativePushSync: () => {} }));
+const gesture = vi.hoisted(() => ({ setBackGesture: vi.fn() }));
+vi.mock("../lib/nativeGesture", () => gesture);
 
 import App from "../App";
 
@@ -75,11 +77,41 @@ describe("App in the iOS shell", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/account");
   });
 
-  test("the Watchlist tab opens the watchlist", async () => {
+  test("the Watchlist tab is a page, not a sheet", async () => {
     renderAt("/");
     const tabs = screen.getByRole("navigation", { name: "Tabs" });
-    await userEvent.click(within(tabs).getByRole("button", { name: "Watchlist" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await userEvent.click(within(tabs).getByRole("link", { name: "Watchlist" }));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/watchlist"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Watchlist" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("each tab keeps its own pages", async () => {
+    renderAt("/account");
+    await userEvent.click(await screen.findByRole("link", { name: "Privacy" }));
+    const tabs = screen.getByRole("navigation", { name: "Tabs" });
+    await userEvent.click(within(tabs).getByRole("link", { name: "Search" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    await userEvent.click(within(tabs).getByRole("link", { name: "Account" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/privacy");
+    // Back walks the Account tab's pages, not Search.
+    await userEvent.click(await screen.findByRole("button", { name: "Back to Account" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/account");
+  });
+
+  test("tapping the tab you're on goes to its root", async () => {
+    renderAt("/account");
+    await userEvent.click(await screen.findByRole("link", { name: "Privacy" }));
+    const tabs = screen.getByRole("navigation", { name: "Tabs" });
+    await userEvent.click(within(tabs).getByRole("link", { name: "Account" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/account");
+  });
+
+  test("the swipe-back gesture is off on tab roots and on for pages within a tab", async () => {
+    renderAt("/account");
+    expect(gesture.setBackGesture).toHaveBeenLastCalledWith(false);
+    await userEvent.click(await screen.findByRole("link", { name: "Privacy" }));
+    expect(gesture.setBackGesture).toHaveBeenLastCalledWith(true);
   });
 });
 

@@ -19,7 +19,9 @@ import { Lockup } from "./components/brand/Lockup";
 import { IconSun, IconMoon, IconChevronLeft } from "./icons";
 import { TabBar } from "./components/TabBar";
 import { useNativeStatusBar } from "./hooks/useNativeStatusBar";
+import { useTabNavigation } from "./hooks/useTabNavigation";
 import { routeInfo, TAB_ROOT } from "./lib/nativeNav";
+import { isDark, loadThemePref, saveThemePref, toggledPref, type ThemePref } from "./lib/theme";
 import { useAuth } from "./hooks/useAuth";
 import { useSearch } from "./hooks/useSearch";
 import type { SearchMode } from "./hooks/useSearch";
@@ -38,6 +40,7 @@ const ResultsPage = lazy(() => import("./results/ResultsPage"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
 const Account = lazy(() => import("./pages/Account"));
+const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
 import { Footer } from "./components/Footer";
 import { KNOWN_BASE_KEYS } from "./lib/bases";
 import { toIsoDate } from "./lib/dates";
@@ -147,17 +150,27 @@ export default function App() {
   }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
-  const [darkMode, setDarkMode] = useState(() => {
-    const saved = localStorage.getItem("campable-dark");
-    if (saved !== null) return saved === "true";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  });
+  // System / Light / Dark (FEAT-34). System follows the device live.
+  const [osDark, setOsDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const [themePref, setThemePref] = useState<ThemePref>(() => loadThemePref(osDark));
+  const darkMode = isDark(themePref, osDark);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  const chooseTheme = useCallback((pref: ThemePref) => {
+    setThemePref(pref);
+    saveThemePref(pref);
+  }, []);
 
   // The iOS app navigates like an app (FEAT-17): a tab bar, a back button on
   // secondary pages, no hamburger or footer. The web is unchanged.
   const native = Capacitor.isNativePlatform();
   const route = routeInfo(location.pathname);
   useNativeStatusBar(darkMode);
+  const switchTab = useTabNavigation(native);
   useEffect(() => {
     if (native) document.documentElement.classList.add("native-app");
   }, [native]);
@@ -221,7 +234,6 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
-    localStorage.setItem("campable-dark", String(darkMode));
   }, [darkMode]);
 
   const searchContextValue = useMemo(() => ({
@@ -259,10 +271,12 @@ export default function App() {
 
   useKeyboardShortcuts(shortcuts);
 
+  // The web header's sun/moon: two states, landing on System when the
+  // device already shows the one picked.
   const toggleTheme = useCallback(() => {
-    setDarkMode((d) => !d);
+    chooseTheme(toggledPref(themePref, osDark));
     track("dark_mode_toggled", { to: darkMode ? "light" : "dark" });
-  }, [darkMode]);
+  }, [chooseTheme, themePref, osDark, darkMode]);
 
   const goBack = () => {
     if (route.root) return;
@@ -323,7 +337,7 @@ export default function App() {
               </button>
               <button
                 className="header-btn theme-toggle"
-                onClick={() => { setDarkMode(!darkMode); track("dark_mode_toggled", { to: darkMode ? "light" : "dark" }); }}
+                onClick={toggleTheme}
                 aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
               >
                 {darkMode ? <IconSun className="icon" /> : <IconMoon className="icon" />}
@@ -386,7 +400,7 @@ export default function App() {
                   )}
                   <button
                     className="header-btn theme-toggle"
-                    onClick={() => { setDarkMode(!darkMode); setMobileMenuOpen(false); }}
+                    onClick={() => { toggleTheme(); setMobileMenuOpen(false); }}
                     aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
                   >
                     {darkMode ? <><IconSun className="icon" /> Light</> : <><IconMoon className="icon" /> Dark</>}
@@ -409,7 +423,7 @@ export default function App() {
         <PushAlertSheet
           alert={pushAlert}
           onClose={clearPushAlert}
-          onOpenWatchlist={() => setWatchPanelOpen(true)}
+          onOpenWatchlist={() => (native ? switchTab("watchlist") : setWatchPanelOpen(true))}
         />
       )}
       <Suspense fallback={null}>
@@ -452,7 +466,8 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
-        <Route path="/account" element={<Account darkMode={darkMode} onToggleTheme={toggleTheme} />} />
+        <Route path="/watchlist" element={<WatchlistPage />} />
+        <Route path="/account" element={<Account themePref={themePref} onThemeChange={(pref) => { chooseTheme(pref); track("theme_set", { to: pref }); }} />} />
         <Route path="/" element={
           <div className={showBar ? "home-frame home-frame--wide" : "home-frame"}>
           <div className="mode-tabs" role="tablist" aria-label="Discovery mode">
@@ -511,7 +526,10 @@ export default function App() {
     </div>
     {native && (
       <TabBar
-        onWatchlist={() => { setWatchPanelOpen(true); track("watchlist_opened", {}); }}
+        onSelect={(tab) => {
+          if (tab === "watchlist") track("watchlist_opened", {});
+          switchTab(tab);
+        }}
         onReselect={(tab) => {
           if (tab === "search") {
             resetSearch();

@@ -8,7 +8,12 @@ export type RouteInfo =
   | { tab: Tab; root: true }
   | { tab: Tab; root: false; title: string; parent: string };
 
-const ROOTS: Record<string, Tab> = { "/": "search", "/trips": "trips", "/account": "account" };
+const ROOTS: Record<string, Tab> = {
+  "/": "search",
+  "/watchlist": "watchlist",
+  "/trips": "trips",
+  "/account": "account",
+};
 
 const SECONDARY: [RegExp, Tab, string][] = [
   [/^\/trips\/[^/]+$/, "trips", "Trip"],
@@ -21,8 +26,9 @@ const SECONDARY: [RegExp, Tab, string][] = [
   [/^\/shared\/[^/]+$/, "search", "Shared trip"],
 ];
 
-export const TAB_ROOT: Record<Exclude<Tab, "watchlist">, string> = {
+export const TAB_ROOT: Record<Tab, string> = {
   search: "/",
+  watchlist: "/watchlist",
   trips: "/trips",
   account: "/account",
 };
@@ -32,7 +38,7 @@ export function routeInfo(pathname: string): RouteInfo {
   const rootTab = ROOTS[path];
   if (rootTab) return { tab: rootTab, root: true };
   for (const [re, tab, title] of SECONDARY) {
-    if (re.test(path)) return { tab, root: false, title, parent: TAB_ROOT[tab as keyof typeof TAB_ROOT] };
+    if (re.test(path)) return { tab, root: false, title, parent: TAB_ROOT[tab] };
   }
   return { tab: "search", root: false, title: "", parent: "/" };
 }

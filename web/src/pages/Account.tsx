@@ -7,15 +7,24 @@ import { deleteAccount, exportData } from "../api";
 import { requestSignIn } from "../lib/signIn";
 import { openAppSettings } from "../lib/nativePush";
 import { PreferencesForm } from "../components/UserMenu";
+import { IconCheck } from "../icons";
+import { shareTextFile } from "../lib/shareFile";
+import type { ThemePref } from "../lib/theme";
+
+const THEMES: { value: ThemePref; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 /** The iOS app's Account tab (FEAT-17): what the web keeps in the header's
  * account menu, theme toggle and footer, as a grouped list. */
 export default function Account({
-  darkMode,
-  onToggleTheme,
+  themePref,
+  onThemeChange,
 }: {
-  darkMode: boolean;
-  onToggleTheme: () => void;
+  themePref: ThemePref;
+  onThemeChange: (pref: ThemePref) => void;
 }) {
   const { user, logout, updateProfile } = useAuth();
   const { isPro, status, openPortal, startCheckout } = useBilling();
@@ -25,6 +34,8 @@ export default function Account({
   const [billingPending, setBillingPending] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const runBilling = async (action: () => Promise<void>, fallback: string) => {
     setBillingPending(true);
@@ -38,15 +49,28 @@ export default function Account({
     }
   };
 
-  // A blob download does nothing in the iOS WebView, so export is web-only.
+  // A blob download does nothing in the iOS WebView, so the app hands the
+  // file to the share sheet instead (Save to Files, AirDrop, Mail).
   const handleExport = async () => {
-    const data = await exportData();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "campable-data.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    setExportError(null);
+    try {
+      const json = JSON.stringify(await exportData(), null, 2);
+      if (native) {
+        await shareTextFile("campable-data.json", json);
+      } else {
+        const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "campable-data.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch {
+      setExportError("Couldn't export your data. Try again.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -123,11 +147,23 @@ export default function Account({
             <span className="account-row-detail">iOS Settings</span>
           </button>
         )}
-        <label className="account-row prefs-toggle">
-          <span>Dark mode</span>
-          <input type="checkbox" checked={darkMode} onChange={onToggleTheme} />
-          <span className="toggle-track" />
-        </label>
+      </div>
+
+      <h2 className="account-group-title" id="appearance-title">Appearance</h2>
+      <div className="account-group" role="radiogroup" aria-labelledby="appearance-title">
+        {THEMES.map(({ value, label }) => (
+          <label key={value} className="account-row account-choice">
+            <input type="radio" name="theme" value={value} className="sr-only"
+              checked={themePref === value} onChange={() => onThemeChange(value)} />
+            <span>
+              {label}
+              {value === "system" && (
+                <span className="account-row-detail">Matches your {native ? "iPhone" : "device"}</span>
+              )}
+            </span>
+            {themePref === value && <IconCheck className="icon account-choice-check" />}
+          </label>
+        ))}
       </div>
 
       {user && (
@@ -169,11 +205,12 @@ export default function Account({
       {user && (
         <>
           <div className="account-group">
-            {!native && (
-              <button type="button" className="account-row" onClick={handleExport}>Export data</button>
-            )}
+            <button type="button" className="account-row" onClick={handleExport} disabled={exporting}>
+              {exporting ? "Preparing…" : "Export data"}
+            </button>
             <button type="button" className="account-row" onClick={() => logout()}>Sign out</button>
           </div>
+          {exportError && <p className="auth-error" role="alert">{exportError}</p>}
           <div className="account-group">
             <button type="button" className="account-row danger" onClick={() => setConfirmDelete(true)}>
               Delete account…

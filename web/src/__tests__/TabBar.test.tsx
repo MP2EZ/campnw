@@ -9,21 +9,21 @@ function Where() {
 }
 
 function renderAt(path: string) {
-  const onWatchlist = vi.fn();
+  const onSelect = vi.fn();
   const onReselect = vi.fn();
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes><Route path="*" element={<Where />} /></Routes>
-      <TabBar onWatchlist={onWatchlist} onReselect={onReselect} />
+      <TabBar onSelect={onSelect} onReselect={onReselect} />
     </MemoryRouter>,
   );
-  return { onWatchlist, onReselect, nav: screen.getByRole("navigation", { name: "Tabs" }) };
+  return { onSelect, onReselect, nav: screen.getByRole("navigation", { name: "Tabs" }) };
 }
 
 describe("TabBar", () => {
   test("shows the four tabs in order", () => {
     const { nav } = renderAt("/");
-    const names = Array.from(nav.querySelectorAll("a, button")).map((el) => el.textContent);
+    const names = Array.from(nav.querySelectorAll("a")).map((el) => el.textContent);
     expect(names).toEqual(["Search", "Watchlist", "Trips", "Account"]);
   });
 
@@ -33,26 +33,24 @@ describe("TabBar", () => {
     expect(within(nav).getByRole("link", { name: "Search" })).not.toHaveAttribute("aria-current");
   });
 
-  test("a secondary page highlights its tab without claiming to be its root", () => {
+  test("a secondary page marks its tab current without claiming to be its root", () => {
     const { nav } = renderAt("/privacy");
     const account = within(nav).getByRole("link", { name: "Account" });
     expect(account).toHaveClass("is-current");
-    expect(account).not.toHaveAttribute("aria-current");
+    expect(account).toHaveAttribute("aria-current", "true");
   });
 
-  test("Watchlist is a dialog button, never the current page", async () => {
-    const { nav, onWatchlist } = renderAt("/");
-    const btn = within(nav).getByRole("button", { name: "Watchlist" });
-    expect(btn).toHaveAttribute("aria-haspopup", "dialog");
-    expect(btn).not.toHaveAttribute("aria-current");
-    await userEvent.click(btn);
-    expect(onWatchlist).toHaveBeenCalledOnce();
+  test("Watchlist is a tab with its own page", () => {
+    const { nav } = renderAt("/watchlist");
+    const tab = within(nav).getByRole("link", { name: "Watchlist" });
+    expect(tab).toHaveAttribute("href", "/watchlist");
+    expect(tab).toHaveAttribute("aria-current", "page");
   });
 
-  test("another tab navigates to its root", async () => {
-    const { nav, onReselect } = renderAt("/");
-    await userEvent.click(within(nav).getByRole("link", { name: "Account" }));
-    expect(screen.getByTestId("where")).toHaveTextContent("/account");
+  test("another tab asks App to switch to it", async () => {
+    const { nav, onSelect, onReselect } = renderAt("/");
+    await userEvent.click(within(nav).getByRole("link", { name: "Watchlist" }));
+    expect(onSelect).toHaveBeenCalledWith("watchlist");
     expect(onReselect).not.toHaveBeenCalled();
   });
 
@@ -69,13 +67,15 @@ describe("TabBar while typing", () => {
     render(
       <MemoryRouter>
         <input aria-label="Where" />
-        <TabBar onWatchlist={() => {}} onReselect={() => {}} />
+        <TabBar onSelect={() => {}} onReselect={() => {}} />
       </MemoryRouter>,
     );
     await userEvent.click(screen.getByLabelText("Where"));
     expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
+    expect(document.documentElement).toHaveClass("tabbar-hidden");
     await userEvent.click(document.body);
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByRole("navigation", { name: "Tabs" })).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveClass("tabbar-hidden");
   });
 });
