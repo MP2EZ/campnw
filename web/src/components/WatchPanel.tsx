@@ -179,7 +179,7 @@ export function WatchlistBody({
   return (
     <>
       <div aria-live="polite" className="sr-only">{announcement}</div>
-      <WatchLimitIndicator watchCount={watches.length} onNavigate={onNavigate} />
+      {loaded && !loadFailed && <WatchLimitIndicator watchCount={watches.length} onNavigate={onNavigate} />}
 
       {loading && !loaded && (
         <div className="watch-loading" role="status">

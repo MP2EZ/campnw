@@ -804,10 +804,20 @@ export async function createWatch(
   return resp.json();
 }
 
+/** The watch routes answer a miss (gone, or not yours) with HTTP 200
+ * {"ok": false}: a failure, never a delete or a pause. */
+async function watchResult<T extends object>(resp: Response, what: string): Promise<T> {
+  if (!resp.ok) throw new Error(`Failed to ${what}: ${resp.status}`);
+  const body = (await resp.json()) as { ok?: boolean; error?: string } & T;
+  if (body.ok === false) throw new Error(body.error || `Failed to ${what}`);
+  return body;
+}
+
 export async function deleteWatch(watchId: number): Promise<void> {
-  await authFetch(`${API_BASE}/api/watches/${watchId}`, {
+  const resp = await authFetch(`${API_BASE}/api/watches/${watchId}`, {
     method: "DELETE",
   });
+  await watchResult(resp, "delete watch");
 }
 
 export async function toggleWatch(
@@ -816,8 +826,8 @@ export async function toggleWatch(
   const resp = await authFetch(`${API_BASE}/api/watches/${watchId}/toggle`, {
     method: "PATCH",
   });
-  if (!resp.ok) throw new Error(`Failed to toggle watch: ${resp.status}`);
-  return resp.json();
+  const { enabled } = await watchResult<{ enabled: boolean }>(resp, "toggle watch");
+  return { enabled };
 }
 
 // ---------------------------------------------------------------------------

@@ -139,6 +139,7 @@ describe("WatchPanel", () => {
     render(<WatchPanel open={true} onClose={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load your watchlist.");
     expect(screen.queryByText("No watches yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/watches used/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Ohanapecosh")).toBeInTheDocument();
   });
@@ -146,6 +147,8 @@ describe("WatchPanel", () => {
   test("the limit reads as words, outside the heading", async () => {
     vi.mocked(getWatches).mockResolvedValue([MOCK_WATCH]);
     render(<WatchPanel open={true} onClose={vi.fn()} />);
+    // Not "0 of 3" while the list is still loading.
+    expect(screen.queryByText(/watches used/)).not.toBeInTheDocument();
     expect(await screen.findByText("1 of 3 watches used")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(/^Watchlist$/);
   });

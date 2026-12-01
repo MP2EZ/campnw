@@ -1,8 +1,12 @@
 import { describe, test, expect } from "vitest";
 import { recordNav, entriesFor, type Stacks } from "../lib/tabStacks";
 
+// Each step navigates from the previous step's path.
 const walk = (steps: [string, "PUSH" | "REPLACE" | "POP"][], start: Stacks = {}) =>
-  steps.reduce((s, [path, action]) => recordNav(s, path, action), start);
+  steps.reduce<[Stacks, string | undefined]>(
+    ([s, from], [path, action]) => [recordNav(s, path, action, from), path],
+    [start, undefined],
+  )[0];
 
 describe("recordNav", () => {
   test("a push onto a secondary page stacks it over its tab's root", () => {
@@ -39,6 +43,18 @@ describe("recordNav", () => {
     const s = walk([["/trips", "REPLACE"], ["/trips/a", "PUSH"], ["/account", "REPLACE"], ["/about", "PUSH"]]);
     expect(s.trips).toEqual(["/trips", "/trips/a"]);
     expect(s.account).toEqual(["/account", "/about"]);
+  });
+
+  // "Upgrade to Pro" on the Watchlist opens Pricing, an Account-tab page. It
+  // is a jump, not where Account was left: Account still opens at its root.
+  test("a page pushed from another tab doesn't join that tab's stack", () => {
+    const s = walk([["/account", "REPLACE"], ["/watchlist", "REPLACE"], ["/pricing", "PUSH"]]);
+    expect(s.account).toEqual(["/account"]);
+  });
+
+  test("a cross-tab jump drops what that tab had been left on", () => {
+    const s = walk([["/account", "REPLACE"], ["/about", "PUSH"], ["/watchlist", "REPLACE"], ["/pricing", "PUSH"]]);
+    expect(s.account).toEqual(["/account"]);
   });
 
   test("keeps the query string", () => {

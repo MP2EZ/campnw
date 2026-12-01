@@ -62,7 +62,9 @@ class NavGesturePlugin: CAPPlugin, CAPBridgedPlugin {
 
 // "Export data" in the app's Account tab: a blob download does nothing in a
 // WebView, so the app hands the JSON to the iOS share sheet as a file (Save to
-// Files, AirDrop, Mail). The temporary copy is deleted when the sheet closes
+// Files, AirDrop, Mail). The completion handler also fires when someone backs
+// out of a share extension with the sheet still up, so the file is not
+// deleted there: each export clears the previous one instead
 // (FEAT-34, web/src/lib/shareFile.ts).
 @objc(ShareFilePlugin)
 class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -72,14 +74,20 @@ class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
     ]
 
+    private var exportDir: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("share-export", isDirectory: true)
+    }
+
     @objc func share(_ call: CAPPluginCall) {
         guard let filename = call.getString("filename"), let text = call.getString("text") else {
             call.reject("filename and text are required")
             return
         }
-        let name = (filename as NSString).lastPathComponent
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let dir = exportDir
+        let url = dir.appendingPathComponent((filename as NSString).lastPathComponent)
         do {
+            try? FileManager.default.removeItem(at: dir)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try text.write(to: url, atomically: true, encoding: .utf8)
         } catch {
             call.reject("Couldn't prepare the file")
@@ -87,15 +95,18 @@ class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
         }
         DispatchQueue.main.async {
             guard let vc = self.bridge?.viewController else {
-                try? FileManager.default.removeItem(at: url)
                 call.reject("Nothing to show the share sheet from")
                 return
             }
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = vc.view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
-            sheet.completionWithItemsHandler = { _, completed, _, error in
-                try? FileManager.default.removeItem(at: url)
+            var settled = false
+            sheet.completionWithItemsHandler = { activityType, completed, _, error in
+                // Backing out of an extension (a type, not completed) leaves
+                // the sheet up: wait for the pick or the dismissal.
+                guard !settled, completed || activityType == nil || error != nil else { return }
+                settled = true
                 if let error = error {
                     call.reject(error.localizedDescription)
                 } else {

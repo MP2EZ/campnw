@@ -11,10 +11,13 @@ export function useTabNavigation(native: boolean): (tab: Tab) => void {
   const navType = useNavigationType();
   const navigate = useNavigate();
   const stacks = useRef<Stacks>({});
+  const from = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!native) return;
-    stacks.current = recordNav(stacks.current, location.pathname + location.search, navType);
+    const path = location.pathname + location.search;
+    stacks.current = recordNav(stacks.current, path, navType, from.current);
+    from.current = path;
     // location.key changes on every navigation, the only thing to track.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [native, location.key]);
