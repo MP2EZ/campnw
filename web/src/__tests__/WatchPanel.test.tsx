@@ -16,6 +16,12 @@ vi.mock("../hooks/useBilling", () => ({
   }),
 }));
 
+const push = vi.hoisted(() => ({
+  state: { permission: "default", subscribed: false, native: false, alerts: "ask", subscribe: vi.fn() },
+}));
+vi.mock("../hooks/usePushNotifications", () => ({ usePushNotifications: () => push.state }));
+vi.mock("../lib/nativePush", () => ({ openAppSettings: vi.fn() }));
+
 vi.mock("../components/PollDashboard", () => ({
   PollDashboard: () => <div data-testid="poll-dashboard" />,
 }));
@@ -73,7 +79,28 @@ const TEMPLATE_WATCH: WatchData = {
 };
 
 describe("WatchPanel", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    push.state = { permission: "default", subscribed: false, native: false, alerts: "ask", subscribe: vi.fn() };
+  });
+
+  test("iOS app, alerts couldn't be set up: says so with Retry", async () => {
+    push.state = { ...push.state, native: true, permission: "granted", alerts: "failed" };
+    vi.mocked(getWatches).mockResolvedValue([MOCK_WATCH]);
+    render(<WatchPanel open={true} onClose={vi.fn()} />);
+    expect(await screen.findByText(/Couldn't set up alerts on this phone/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(push.state.subscribe).toHaveBeenCalled();
+  });
+
+  test("iOS app, alerts on: no reach row", async () => {
+    push.state = { ...push.state, native: true, permission: "granted", subscribed: true, alerts: "on" };
+    vi.mocked(getWatches).mockResolvedValue([MOCK_WATCH]);
+    render(<WatchPanel open={true} onClose={vi.fn()} />);
+    expect(await screen.findByText("Ohanapecosh")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/can't reach this phone/)).not.toBeInTheDocument();
+  });
 
   test("returns null when closed", () => {
     const { container } = render(<WatchPanel open={false} onClose={vi.fn()} />);

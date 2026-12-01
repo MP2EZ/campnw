@@ -239,11 +239,19 @@ function WatchLimitIndicator({ watchCount }: { watchCount: number }) {
  * watchlist asks too, and gives a way back after "Don't Allow". */
 function PushReachRow({ count }: { count: number }) {
   const push = usePushNotifications();
-  if (!push.native || count === 0 || push.permission === "granted") return null;
+  if (!push.native || count === 0) return null;
+  if (push.alerts === "on" || push.alerts === "setting-up") return null;
   const watches = count === 1 ? "Your watch" : `Your ${count} watches`;
   return (
     <div className="watch-push-row" role="status">
-      {push.permission === "denied" ? (
+      {push.alerts === "failed" ? (
+        <>
+          <p>Couldn't set up alerts on this phone, so {count === 1 ? "your watch" : "your watches"} can't reach you yet.</p>
+          <button type="button" className="watch-push-action" onClick={() => void push.subscribe()}>
+            Retry
+          </button>
+        </>
+      ) : push.alerts === "off" ? (
         <>
           <p>{watches} can't reach this phone. Notifications are off for Campable.</p>
           <button type="button" className="watch-push-action" onClick={openAppSettings}>
