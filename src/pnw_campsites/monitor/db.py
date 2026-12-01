@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from dataclasses import dataclass, field, fields
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 _docker_db = Path("/app/data/watches.db")
+
+MAX_DEVICE_TOKENS_PER_USER = 5
 _local_db = Path(__file__).resolve().parents[3] / "data" / "watches.db"
 DEFAULT_DB_PATH = _docker_db if _docker_db.parent.exists() else _local_db
 
@@ -373,6 +376,18 @@ class WatchDB:
                 auth TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            -- Native (APNs) device tokens. Signed-in users only, so user_id
+            -- is required and account deletion cascades.
+            CREATE TABLE IF NOT EXISTS device_push_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token TEXT NOT NULL UNIQUE,
+                platform TEXT NOT NULL DEFAULT 'ios',
+                created_at TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_device_push_tokens_user
+                ON device_push_tokens(user_id);
         """)
         # recommendations opt-in flag
         user_cols = [
@@ -552,6 +567,13 @@ class WatchDB:
                 ON planner_sessions(user_id, started_at DESC);
             CREATE INDEX IF NOT EXISTS idx_planner_sessions_session
                 ON planner_sessions(session_token, started_at DESC);
+            -- Supabase ids of deleted accounts, hashed. A sign-in token stays
+            -- valid for up to an hour after the Supabase user is deleted, and
+            -- without this the next request would re-provision the account.
+            CREATE TABLE IF NOT EXISTS deleted_accounts (
+                supabase_id_hash TEXT PRIMARY KEY,
+                deleted_at TEXT NOT NULL
+            );
         """)
         planner_cols = [
             r[1] for r in self._conn.execute("PRAGMA table_info(planner_sessions)")
@@ -861,6 +883,56 @@ class WatchDB:
         self._conn.commit()
 
     # -------------------------------------------------------------------
+    # Native device tokens (APNs)
+    # -------------------------------------------------------------------
+
+    def save_device_token(
+        self, user_id: int, token: str, platform: str = "ios",
+    ) -> None:
+        """Register a device token. A token already held by another account
+        moves to this one: the phone now belongs to whoever signed in last."""
+        now = datetime.now().isoformat()
+        self._conn.execute(
+            "INSERT INTO device_push_tokens"
+            " (user_id, token, platform, created_at, last_seen_at)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(token) DO UPDATE SET"
+            " user_id=excluded.user_id, platform=excluded.platform,"
+            " last_seen_at=excluded.last_seen_at",
+            (user_id, token, platform, now, now),
+        )
+        # Cap per user: each token costs an APNs call per alert, and phones
+        # replace their tokens, so keep the most recently seen few.
+        self._conn.execute(
+            "DELETE FROM device_push_tokens WHERE user_id=? AND id NOT IN ("
+            " SELECT id FROM device_push_tokens WHERE user_id=?"
+            " ORDER BY last_seen_at DESC, id DESC LIMIT ?)",
+            (user_id, user_id, MAX_DEVICE_TOKENS_PER_USER),
+        )
+        self._conn.commit()
+
+    def get_device_tokens_for_user(self, user_id: int) -> list[str]:
+        rows = self._conn.execute(
+            "SELECT token FROM device_push_tokens WHERE user_id=? ORDER BY id",
+            (user_id,),
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def delete_device_token(self, token: str, user_id: int | None = None) -> None:
+        """Remove a token: scoped to user_id when given (sign-out), unscoped
+        when APNs reports the token dead."""
+        if user_id is None:
+            self._conn.execute(
+                "DELETE FROM device_push_tokens WHERE token=?", (token,),
+            )
+        else:
+            self._conn.execute(
+                "DELETE FROM device_push_tokens WHERE token=? AND user_id=?",
+                (token, user_id),
+            )
+        self._conn.commit()
+
+    # -------------------------------------------------------------------
     # Users
     # -------------------------------------------------------------------
 
@@ -934,7 +1006,25 @@ class WatchDB:
         self._conn.commit()
         return self.get_user_by_id(user_id)
 
+    @staticmethod
+    def _supabase_id_hash(supabase_id: str) -> str:
+        return hashlib.sha256(supabase_id.encode()).hexdigest()
+
+    def is_deleted_supabase_id(self, supabase_id: str) -> bool:
+        row = self._conn.execute(
+            "SELECT 1 FROM deleted_accounts WHERE supabase_id_hash=?",
+            (self._supabase_id_hash(supabase_id),),
+        ).fetchone()
+        return row is not None
+
     def delete_user(self, user_id: int) -> bool:
+        user = self.get_user_by_id(user_id)
+        if user and user.supabase_id:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO deleted_accounts (supabase_id_hash, deleted_at)"
+                " VALUES (?, ?)",
+                (self._supabase_id_hash(user.supabase_id), datetime.now(UTC).isoformat()),
+            )
         # Delete watches and search history (cascade), then user
         self._conn.execute("DELETE FROM watches WHERE user_id=?", (user_id,))
         self._conn.execute("DELETE FROM search_history WHERE user_id=?", (user_id,))

@@ -44,9 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // identify() on the npm module singleton is a silent no-op, which left every
   // event anonymous and un-stitched.
   const identifyUser = useCallback((u: UserData) => {
-    getPosthog()?.identify(String(u.id), {
-      display_name: u.display_name,
-    });
+    // The id only: no name or email reaches PostHog.
+    getPosthog()?.identify(String(u.id));
   }, []);
 
   const refresh = useCallback(async () => {

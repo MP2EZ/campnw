@@ -1,7 +1,7 @@
 # Campable Roadmap: v0.2.1 to v2.0
 
 **Last updated:** 2026-11-07
-**Current version:** v1.48.3 in production (campable.co, `/healthz` reports `1.48.3`). Releases after the flip: v1.48.1 (#259, 2026-11-15) UX polish round 1 (#254–#257); v1.48.2 (#267, 2026-11-15) polish round 2 (#260–#263), exact-date searches end at checkout (#264), plain campground copy shipped as a fixture (#265); v1.48.3 (#273, 2026-11-16) search speed and per-source timing (#268–#271). Before that, v1.48.0 (2026-11-14): v1.48 P4b, the flip. Results v2 is the only results page for everyone (#247–#251); the v1 results path, its components and CSS are deleted, and `?ui=` is ignored. Also in it: #246, the Stripe Checkout E2E fix for the iframe variant. Rollback means reverting #247. Before that, PR #245 (`dev → main`, 2026-11-11): the Oregon stall fix (#241/#242), min-nights watch alerts (#236) and P3d release reminders. In prod right after the deploy, an Oregon-only limit-6 search finished in 71.6 s with coverage and a done frame (before: cut off at 163 s). Before that, PR #235 (2026-11-11): P3b site panel, P3c Watch sheet and watch filters (the `watches` table gained four nullable columns at startup), #234 forward-compatible watch rows, and the iOS fixes #218–#220. Before that, PR #217 (2026-11-08): 26 PRs. It includes v1.48 P2c/P2d/P3a/P1c/P4a behind the `results_v2` flag, plus the `who` filter and a gzipped search stream for everyone. Prod checks after the deploy: Cloudflare passes `content-encoding: gzip` through, and events still arrive one by one (an Oregon search streamed over 40 s). The `results_v2` PostHog flag (Campable project, id 351562) exists since 2026-11-08 and is on only for the owner's account (distinct_id 2), for TestFlight testing; everyone else gets v1 unless they use `?ui=v2`. Previous release: PR #183 (2026-11-07). v1.45 first milestone (internal iOS TestFlight) shipped 2026-06-14; TestFlight build 4 (2026-11-09) passed a device check with results v2 on. Getting there fixed an iOS 27 launch crash (#219, UIScene lifecycle) and native PostHog, which had never loaded (#220). Native analytics start from build 4; App Store/Play still pending. v1.48 "Answer-first Results" is complete.
+**Current version:** v1.48.9 in production (campable.co, `/healthz` reports `1.48.9`). v1.48.9 (#320, 2026-11-25): weekly DB backups are age-encrypted before upload to the public repo's artifacts (#317, INFRA-2), and the nightly security scan (#318, INFRA-7) runs pip-audit, npm audit and zizmor as the PR gate, and nightly adds Trivy on prod's image plus read-only campable.co checks, with image and live findings reported only as a count; CodeQL fixes in #321. Post-deploy: prod `doctor` 13 ok / 1 slow / 1 fail (GoingToCamp WAF, INFRA-4); Prod Monitor red only on WA (INFRA-4). Releases after the flip: v1.48.1 (#259, 2026-11-15) UX polish round 1 (#254–#257); v1.48.2 (#267, 2026-11-15) polish round 2 (#260–#263), exact-date searches end at checkout (#264), plain campground copy shipped as a fixture (#265); v1.48.3 (#273, 2026-11-16) search speed and per-source timing (#268–#271). Before that, v1.48.0 (2026-11-14): v1.48 P4b, the flip. Results v2 is the only results page for everyone (#247–#251); the v1 results path, its components and CSS are deleted, and `?ui=` is ignored. Also in it: #246, the Stripe Checkout E2E fix for the iframe variant. Rollback means reverting #247. Before that, PR #245 (`dev → main`, 2026-11-11): the Oregon stall fix (#241/#242), min-nights watch alerts (#236) and P3d release reminders. In prod right after the deploy, an Oregon-only limit-6 search finished in 71.6 s with coverage and a done frame (before: cut off at 163 s). Before that, PR #235 (2026-11-11): P3b site panel, P3c Watch sheet and watch filters (the `watches` table gained four nullable columns at startup), #234 forward-compatible watch rows, and the iOS fixes #218–#220. Before that, PR #217 (2026-11-08): 26 PRs. It includes v1.48 P2c/P2d/P3a/P1c/P4a behind the `results_v2` flag, plus the `who` filter and a gzipped search stream for everyone. Prod checks after the deploy: Cloudflare passes `content-encoding: gzip` through, and events still arrive one by one (an Oregon search streamed over 40 s). The `results_v2` PostHog flag (Campable project, id 351562) exists since 2026-11-08 and is on only for the owner's account (distinct_id 2), for TestFlight testing; everyone else gets v1 unless they use `?ui=v2`. Previous release: PR #183 (2026-11-07). v1.45 first milestone (internal iOS TestFlight) shipped 2026-06-14; TestFlight build 4 (2026-11-09) passed a device check with results v2 on. Getting there fixed an iOS 27 launch crash (#219, UIScene lifecycle) and native PostHog, which had never loaded (#220). Native analytics start from build 4; App Store/Play still pending. v1.48 "Answer-first Results" is complete.
 
 **Open problems:**
 - **WA State Parks dark in prod since ~2026-11-05.** GoingToCamp's Azure WAF blocks prod's outbound IPs: first the shared Datacamp address `79.127.185.38`, and since 2026-11-07 also prod's dedicated Fly egress IP `209.71.113.243`, which is in Fly's own range and was blocked immediately. Staging (shared CDN77 `79.127.255.236`) and GitHub's Azure runners (`52.159.243.197`, 2026-11-07) still get through, so the block targets particular IPs and ranges, not datacenters as a class. Prod survives the block (#165) and labels it `waf_blocked`. Tracked by open alert #167. Fix options are below ("Restoring WA State Parks"). **Decision 2026-11-07: documented, not started.**
@@ -67,7 +67,7 @@ v1.36   ------->   OAuth Login          — Google, Apple, + GitHub sign-in (Goo
 v1.4    [SHIPPED]  Monetization Launch  — Pro tier gate, Stripe Checkout/Portal, webhook handler, 1202 tests (test mode validated; live keys pending)
 v1.41   [SHIPPED]  Playwright E2E       — Playwright E2E suite — smoke + watch/planner limits + cancel — 4/4 nightly green (2026-05-31)
 v1.42   [SHIPPED]  Site Polish + Legal  — About, Privacy, Terms, footer (2026-05-31)
-v1.45   ~PARTIAL~  Native Apps          — Internal iOS TestFlight SHIPPED 2026-06-14 (Capacitor shell); App Store + Play + native push/GPS/offline registry in progress
+v1.45   ~PARTIAL~  Native Apps          — Internal iOS TestFlight SHIPPED 2026-06-14 (Capacitor shell); US App Store launch planned 2026-11-27 (backlog 12–25); Android deferred
 v1.46   ~PARTIAL~  Mobile Polish        — Touch feel + 44px tap targets SHIPPED 2026-08-06 (Themes B+C); safe-area, layout, keyboard (A/D/E) pending
 v1.47   [SHIPPED]  Prod Monitoring      — /healthz, daily prod smoke, `doctor` dependency sweep (v1.47.1). Alert delivery path still unproven — see v1.47 section
 —       [SHIPPED]  Audit Remediation    — Analytics identity fix, SEO/funnel instrumentation, query perf, cache correctness, UX/a11y, shared-link page (2026-08-26, no version bump)
@@ -1787,6 +1787,37 @@ Sequencing: realistically wants to happen before live Stripe mode activates (Str
 Wrap the existing React app in a Capacitor shell and ship to the iOS App Store and Google Play Store. Capacitor lets us keep the entire web codebase as the UI layer while adding native capabilities (APNs/FCM push, GPS, offline registry) that satisfy Apple's "Minimum Functionality" guideline (4.2) and make the app actually useful at the campground — where users frequently have no cell signal. This is not a port; it's a thin native shell + native plugins + a re-architected data layer that respects three different freshness models (registry = local, watches = local-with-sync, availability = online-only). Slotted after v1.4 so the monetization model is validated on the web (cheap iteration) before committing to App Store review cycles.
 
 The Features table below is the **eventual full target** (App Store + Play Store, push, offline, IAP-free monetization). The first executable slice is much smaller and is scoped under "First Milestone" immediately below.
+
+### App Store Launch Plan (decided 2026-11-27)
+
+Full plan: [Campable iOS App Store launch plan](https://claude.ai/artifact/2uiK55ChdrNGVQPnJF12mz). Max's decisions, which supersede the older notes in this section where they differ:
+
+- **Billing:** US storefront only. Pro stays on Stripe and the native Upgrade button keeps linking to campable.co checkout, which App Review Guideline 3.1.1(a) allows for US storefront apps (text as of 2026-10-16). No StoreKit IAP. Keep the native Upgrade entry behind a flag so it can switch to "sell nothing in the app" if the US rule changes.
+- **Devices:** iPhone only at launch (`TARGETED_DEVICE_FAMILY = 1`).
+- **Android:** out of this launch. This replaces "Ship Android two weeks before iOS" below.
+- **Native features at launch:** APNs push for watch alerts, native share sheet, GPS "near me". Bundled offline registry and local watch sync come later.
+- **Analytics:** first-launch consent prompt and an in-app toggle (Guideline 5.1.1(ii)); session replay off in native.
+- **Sign-in:** email-only is fine at launch. When v1.36 brings Google or GitHub sign-in to the app, Sign in with Apple ships with it (Guideline 4.8).
+- **Seller:** Palouse Labs LLC.
+
+Backlog (Campable Product Backlog), Phase A blocks submission:
+
+| ID | Item | Phase |
+|----|------|-------|
+| FEAT-12 | Watch alerts arrive as native push notifications in the iOS app | A |
+| DEBUG-13 | Deleting an account cancels Stripe billing, removes the PostHog person and can't be undone by a live token (also a live web bug) | A, now |
+| FEAT-14 | iOS app asks for analytics consent, offers an in-app toggle, and the server honours opt-out | A |
+| MAINT-15 | Native WebView runs only bundled code under a CSP, with the session in the Keychain | A |
+| MAINT-16 | Privacy policy, App Privacy label and privacy manifest cover the iOS app accurately | A |
+| FEAT-17 | iOS app navigates like an app: tab bar, back, swipe-back, no web footer, themed status bar | A |
+| DEBUG-18 | Share and Export data work in the iOS app, and export includes every user table | A |
+| FEAT-19 | iOS app shows an offline state with Retry instead of raw network errors | A |
+| DEBUG-20 | Sign-in and planner inputs don't zoom, and layouts fit the iOS keyboard | A |
+| FEAT-21 | iOS app follows system dark mode and Larger Text, and dialogs work with VoiceOver | A |
+| INFRA-22 | Campable is submitted to the US App Store with a demo account, metadata and screenshots | A, last |
+| FEAT-23 | Email confirmation, alert and share links open the iOS app (Universal Links) | B |
+| INFRA-24 | Native crashes reach a crash reporter | B |
+| FEAT-25 | "Near me" search uses the phone's GPS | A |
 
 ---
 

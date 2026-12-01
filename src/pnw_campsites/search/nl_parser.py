@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from datetime import date, timedelta
 
@@ -157,13 +156,15 @@ async def parse_natural_query(
                     k: v for k, v in params.items()
                     if v is not None and v != "" and v != []
                 }
-                _logger.info("NL parse: %r -> %s", query, json.dumps(result))
+                # Keys only: the query and the parsed origin are what the user typed
+                # and stay out of logs (SEC-16).
+                _logger.info("NL parse: %d chars -> %s", len(query), sorted(result))
                 return result
 
         # No tool_use block found
-        _logger.warning("NL parse: no tool_use in response for %r", query)
+        _logger.warning("NL parse: no tool_use in response (%d chars)", len(query))
         return {"name_like": query}
 
     except Exception as e:
-        _logger.warning("NL parse failed for %r: %s", query, e)
+        _logger.warning("NL parse failed (%d chars): %s", len(query), type(e).__name__)
         return {"name_like": query}

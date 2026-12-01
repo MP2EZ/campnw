@@ -1,14 +1,19 @@
 // PostHog loader + config. A file rather than an inline <script> so the CSP
 // can drop script-src 'unsafe-inline' (SEC-12). Loaded as a classic blocking
 // script in <head>, so window.posthog exists before the app bundle runs.
-!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.full.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug getPageviewId captureTraceFeedback captureTraceMetric".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+//
+// The native shells serve this page from capacitor://localhost (iOS) or
+// https://localhost (Android). There the stub below would download
+// array.full.js and its extensions from PostHog at runtime, next to the
+// Capacitor bridge, so native skips it: the config is left on
+// window.__campablePosthog and the native build initializes posthog-js
+// bundled from npm (src/lib/nativePosthog.ts). MAINT-15.
 (function () {
-  // The native shells serve this page from capacitor://localhost (iOS) or
-  // https://localhost (Android), where a relative /ingest doesn't exist and
-  // PostHog never loaded. They use the campable.co proxy directly (its CORS
-  // allows both origins).
-  var phNative = location.protocol === 'capacitor:' || (location.protocol === 'https:' && location.hostname === 'localhost');
-
+var phNative = location.protocol === 'capacitor:' || (location.protocol === 'https:' && location.hostname === 'localhost');
+if (!phNative) {
+!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.full.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug getPageviewId captureTraceFeedback captureTraceMetric".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+}
+(function () {
   // Search URLs carry the origin address and the natural-language query. The
   // server keeps custom addresses out of its logs; keep them out of analytics
   // too. Known bases (web/src/lib/bases.ts) are kept. SEC-16.
@@ -34,21 +39,58 @@
     });
   }
 
-  posthog.init('phc_1csJVtTghShxkA6tijYci9FoTouefkhN1vbrQCj5iDl', {
+  var token = 'phc_1csJVtTghShxkA6tijYci9FoTouefkhN1vbrQCj5iDl';
+  var config = {
+    // Native has no relative /ingest (the page is the local bundle), so it
+    // uses the campable.co proxy directly; its CORS allows the app's origin.
     api_host: phNative ? 'https://campable.co/ingest' : '/ingest',
     ui_host: 'https://eu.posthog.com',
     person_profiles: 'always',
     capture_exceptions: true,
     session_recording: {
       maskAllInputs: true,
+      // Replays record network requests. Drop every query string: search
+      // URLs carry the typed origin address and the question. SEC-16.
+      maskCapturedNetworkRequestFn: function (request) {
+        if (request && typeof request.name === 'string') {
+          request.name = request.name.split('?')[0];
+        }
+        return request;
+      },
     },
     before_send: function (event) {
       if (event) {
         scrubProps(event.properties);
         scrubProps(event.$set);
         scrubProps(event.$set_once);
+        // Replays record the page URL, which can hold a typed origin address:
+        // rrweb's Meta event (type 4) and the recorder's $url_changed and
+        // $pageview custom events (type 5). Current recorders already pass
+        // these through maskCapturedNetworkRequestFn; this covers any that
+        // don't. Same rule as replay network requests.
+        var snapshot = event.event === '$snapshot' && event.properties && event.properties.$snapshot_data;
+        if (Array.isArray(snapshot)) {
+          snapshot.forEach(function (e) {
+            var holder = e && e.data && (e.type === 4 ? e.data : e.type === 5 ? e.data.payload : null);
+            if (holder && typeof holder.href === 'string') {
+              holder.href = holder.href.split('?')[0];
+            }
+          });
+        }
       }
       return event;
     },
-  });
+  };
+
+  if (phNative) {
+    // No remote code in the app: nothing is fetched as script, and the
+    // features that need it (session recording, surveys) are off.
+    config.disable_external_dependency_loading = true;
+    config.disable_session_recording = true;
+    config.disable_surveys = true;
+    window.__campablePosthog = { token: token, config: config };
+    return;
+  }
+  posthog.init(token, config);
+})();
 })();

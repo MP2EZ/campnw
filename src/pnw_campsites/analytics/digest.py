@@ -7,6 +7,8 @@ import logging
 import os
 from datetime import datetime, timedelta
 
+from pnw_campsites.geo import is_known_base
+
 _logger = logging.getLogger(__name__)
 
 
@@ -54,6 +56,9 @@ def get_search_analytics(watch_db, since_days: int = 7) -> dict:
 
         loc = p.get("from_location") or p.get("from")
         if loc:
+            # The digest is logged, sent to ntfy and to Anthropic: name known
+            # bases only, never a typed address.
+            loc = loc.lower() if is_known_base(loc) else "custom"
             location_counts[loc] = location_counts.get(loc, 0) + 1
 
     return {

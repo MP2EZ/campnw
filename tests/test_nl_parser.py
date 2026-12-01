@@ -177,3 +177,47 @@ class TestParseNaturalQuery:
 
             call_kwargs = mock_client.messages.create.call_args[1]
             assert "2026-07-15" in call_kwargs["system"]
+
+
+class TestParseNaturalQueryLogging:
+    """The query and the parsed origin are what the user typed. Neither may
+    reach Fly logs (SEC-16)."""
+
+    QUERY = "near 123 Main St Tacoma this weekend"
+
+    async def _run(self, caplog, *, response=None, error=None):
+        import logging
+
+        caplog.set_level(logging.DEBUG, logger="pnw_campsites.search.nl_parser")
+        with patch("posthog.ai.anthropic.AsyncAnthropic") as mock_cls:
+            mock_client = AsyncMock()
+            mock_cls.return_value = mock_client
+            if error:
+                mock_client.messages.create.side_effect = error
+            else:
+                mock_client.messages.create.return_value = response
+            await parse_natural_query(self.QUERY, "test-key", today=date(2026, 3, 28))
+        return caplog.text
+
+    async def test_success_logs_no_query_or_origin(self, caplog):
+        response = _mock_tool_response({
+            "from_location": "123 Main St, Tacoma", "start_date": "2026-03-28",
+        })
+        text = await self._run(caplog, response=response)
+        assert "NL parse" in text
+        assert "Main" not in text
+        assert "Tacoma" not in text
+
+    async def test_no_tool_use_logs_no_query(self, caplog):
+        block = MagicMock()
+        block.type = "text"
+        response = MagicMock()
+        response.content = [block]
+        text = await self._run(caplog, response=response)
+        assert "NL parse" in text
+        assert "Main" not in text
+
+    async def test_failure_logs_no_query(self, caplog):
+        text = await self._run(caplog, error=Exception("API down"))
+        assert "NL parse failed" in text
+        assert "Main" not in text
