@@ -62,7 +62,7 @@ describe("replay page URL", () => {
   });
 
   test("leaves other events' properties to the URL scrub", () => {
-    const out = beforeSend({ event: "$pageview", properties: { $current_url: "https://campable.co/?from=seattle" } });
-    expect(out?.properties.$current_url).toBe("https://campable.co/?from=seattle");
+    const out = beforeSend({ event: "$pageview", properties: { $current_url: "https://campable.co/?from=seattle&state=WA" } });
+    expect(out?.properties.$current_url).toBe("https://campable.co/?from=<masked>&state=WA");
   });
 });
