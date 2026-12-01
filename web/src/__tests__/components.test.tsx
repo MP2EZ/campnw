@@ -105,10 +105,59 @@ describe("OnboardingModal", () => {
     await toStep2();
     authMocks.updateProfile.mockReturnValueOnce(new Promise(() => {}));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Saving..." })).toHaveAttribute("aria-disabled", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  test("a Done save that lands after Skip doesn't close twice or count as completed", async () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    await toStep2();
+    let finish!: () => void;
+    authMocks.updateProfile.mockReturnValueOnce(new Promise<void>((r) => { finish = r; }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+    finish();
+    await waitFor(() => expect(authMocks.updateProfile).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(track).not.toHaveBeenCalledWith("onboarding_completed", expect.anything());
+  });
+
+  test("Escape skips once, and a second Escape does nothing", () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(authMocks.updateProfile).toHaveBeenCalledWith({ onboarding_complete: true });
+  });
+
+  test("a tap on the backdrop skips", () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    const overlay = screen.getByRole("dialog");
+    fireEvent.pointerDown(overlay);
+    fireEvent.click(overlay);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test("a press that starts inside the dialog and ends on the backdrop doesn't skip", () => {
+    const onClose = vi.fn();
+    render(<OnboardingModal onClose={onClose} />);
+    fireEvent.pointerDown(screen.getByLabelText("Home base city"));
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test("Tab from the step 2 prompt stays inside the dialog", async () => {
+    render(<OnboardingModal onClose={vi.fn()} />);
+    await toStep2();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
   });
 
   test("Next moves focus to the step 2 heading", async () => {

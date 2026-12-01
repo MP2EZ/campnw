@@ -2257,7 +2257,8 @@ a.header-btn {
   background: var(--accent-hover);
 }
 
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"] {
   background: var(--text-muted);
   cursor: not-allowed;
 }
@@ -2283,7 +2284,8 @@ a.header-btn {
 
 .onboarding-modal {
   position: fixed;
-  top: 50%;
+  /* Centered in the safe area, not the whole screen. */
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
   left: 50%;
   transform: translate(-50%, -50%);
   background: var(--bg-card);
@@ -2322,6 +2324,7 @@ a.header-btn {
 }
 
 .onboarding-subtitle {
+  font-family: inherit;
   color: var(--text-light);
   font-size: var(--text-sm);
   font-weight: var(--weight-normal);
