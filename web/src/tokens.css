@@ -96,12 +96,16 @@
 
   /* ── Z-index ──────────────────────────────────────────────────── */
   --z-sticky: 5;
+  --z-tabbar: 50;  /* the iOS app's tab bar: over sticky content, under scrims and sheets */
   --z-overlay: 100;
   --z-modal: 101;
 
   /* ── Layout ───────────────────────────────────────────────────── */
   --max-w-app: 960px;
   --max-w-modal: 400px;
+  /* The iOS app's tab bar, above the home indicator. 0 on the web; the
+     native shell sets it (App.css .native-app). */
+  --tabbar-h: 0px;
 
   /* ── Semantic colors ──────────────────────────────────────────── */
   --text-on-accent: #fff;

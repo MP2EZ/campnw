@@ -224,7 +224,7 @@ export function UserMenu() {
   );
 }
 
-function PreferencesForm({
+export function PreferencesForm({
   user,
   onSave,
   onCancel,

@@ -1,6 +1,7 @@
 /** Search state and SSE stream orchestration (handleSearch). */
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { Capacitor } from "@capacitor/core";
 import { getPosthog, searchCampsitesStream, saveSearchHistory, track } from "../api";
 import { answerSentence } from "../results/answer";
 import type {
@@ -187,9 +188,16 @@ export function useSearch(user: UserData | null): UseSearchReturn {
         url.searchParams.set(k, String(v));
       }
     }
-    // pushState so Back undoes a search instead of leaving the site.
+    // On the web, pushState so Back undoes a search instead of leaving the
+    // site. In the iOS app, replace it: nothing restores a search on popstate,
+    // so an edge swipe-back would flash the last page and leave the URL out of
+    // step with the results shown. Keep React Router's state on the entry.
     if (url.toString() !== window.location.href) {
-      window.history.pushState(null, "", url.toString());
+      if (Capacitor.isNativePlatform()) {
+        window.history.replaceState(window.history.state, "", url.toString());
+      } else {
+        window.history.pushState(null, "", url.toString());
+      }
     }
 
     const streamedResults: CampgroundResult[] = [];

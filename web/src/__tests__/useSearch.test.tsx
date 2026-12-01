@@ -15,6 +15,9 @@ let capturedSignal: AbortSignal | null = null;
 let capturedOnUnavailable: ((r: CampgroundResult) => void) | null = null;
 let capturedOnTiming: ((t: unknown) => void) | null = null;
 
+const shell = vi.hoisted(() => ({ native: false }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => shell.native } }));
+
 vi.mock("../api", () => ({
   searchCampsitesStream: vi.fn(
     async (
@@ -75,6 +78,7 @@ const MOCK_OR_RESULT: CampgroundResult = {
 } as any;
 
 beforeEach(() => {
+  shell.native = false;
   window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
   capturedOnResult = null;
@@ -662,5 +666,29 @@ describe("useSearch live announcement", () => {
     act(() => { capturedOnResult!(MOCK_RESULT); });
     act(() => { capturedOnDone!(); });
     expect(result.current.liveAnnouncement).toBe(first);
+  });
+});
+
+describe("useSearch history entries", () => {
+  const run = async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30" }, "find");
+    });
+  };
+
+  test("on the web a search adds a history entry, so Back undoes it", async () => {
+    const before = window.history.length;
+    await run();
+    expect(window.history.length).toBe(before + 1);
+    expect(window.location.search).toContain("start_date=2026-06-01");
+  });
+
+  test("in the iOS app a search replaces the entry: swipe-back leaves the page, not the search", async () => {
+    shell.native = true;
+    const before = window.history.length;
+    await run();
+    expect(window.history.length).toBe(before);
+    expect(window.location.search).toContain("start_date=2026-06-01");
   });
 });
