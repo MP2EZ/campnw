@@ -52,6 +52,17 @@ describe("SearchBar", () => {
     expect(segment(/^Drive/)).toHaveTextContent("Up to 3 h");
   });
 
+  // MAINT-40: a profile's free-text drive-from is rendered as "Near …".
+  test("a profile's custom drive-from is marked for the replay mask", () => {
+    delete window.__campablePersonalText;
+    render(
+      <SearchContext.Provider value={ctx(null)}>
+        <SearchBar onSearch={vi.fn()} userDefaults={{ from: "45 Pine Ln" }} />
+      </SearchContext.Provider>,
+    );
+    expect(window.__campablePersonalText).toContain("45 Pine Ln");
+  });
+
   test("before a search, shows the defaults", () => {
     const { segment } = setup(null);
     expect(segment(/^When/)).toHaveTextContent("Next weekend · 2 nights");

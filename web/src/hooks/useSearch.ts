@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { Capacitor } from "@capacitor/core";
 import { getPosthog, searchCampsitesStream, saveSearchHistory, track } from "../api";
 import { answerSentence } from "../results/answer";
+import { markPersonalText } from "../lib/replayPrivacy";
 import type {
   CampgroundResult, SearchParams, SearchResponse, SearchWarning,
   DiagnosisEvent, SearchTiming, UserData,
@@ -105,9 +106,17 @@ export function useSearch(user: UserData | null): UseSearchReturn {
   const [sourceFilter, setSourceFilter] = useState<Set<string>>(new Set());
   // Seeded from the URL so the search bar's first render already reflects a
   // shared link.
-  const [activeSearchParams, setActiveSearchParams] = useState<SearchParams | null>(
-    () => parseSearchParamsFromUrl(),
-  );
+  const [activeSearchParams, setActiveParamsState] = useState<SearchParams | null>(() => {
+    const p = parseSearchParamsFromUrl();
+    markPersonalText(p?.from_location);
+    return p;
+  });
+  // Every search's params pass through here, so a typed origin is marked for
+  // the replay mask before anything renders it (MAINT-40).
+  const setActiveSearchParams = useCallback((p: SearchParams | null) => {
+    markPersonalText(p?.from_location);
+    setActiveParamsState(p);
+  }, []);
   const lastSearchParams = useRef<SearchParams | null>(null);
   const lastSearchMode = useRef<SearchMode>("find");
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -388,7 +397,7 @@ export function useSearch(user: UserData | null): UseSearchReturn {
         timing = t;
       },
     );
-  }, [user]);
+  }, [user, setActiveSearchParams]);
 
   const checkRest = useCallback((limit: number) => {
     // activeSearchParams, not the form's params: for a natural-language search
