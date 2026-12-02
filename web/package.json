@@ -58,6 +58,7 @@
     "vitest": "^4.1.0"
   },
   "overrides": {
-    "@capacitor/android": "8.5.3"
+    "@capacitor/android": "8.5.3",
+    "tar": "^8.0.5"
   }
 }
