@@ -31,9 +31,15 @@ if (!phNative) {
   var MASK = '<masked>';
   var PARAM_VALUE = new RegExp('([?&](?:' + PERSONAL_PARAMS.join('|') + ')=)[^&#"]*', 'g');
 
+  function scrubParams(value) {
+    return value.indexOf('=') === -1 ? value : value.replace(PARAM_VALUE, '$1' + MASK);
+  }
+
   function scrub(value, depth) {
     if (typeof value === 'string') {
-      return value.indexOf('=') === -1 ? value : value.replace(PARAM_VALUE, '$1' + MASK);
+      // Autocapture's $el_text and $elements_chain carry button text, which
+      // can hold a typed origin ("Where Near 123 Main St").
+      return maskPersonal(scrubParams(value));
     }
     if (value && typeof value === 'object' && depth < 6) {
       Object.keys(value).forEach(function (key) {
@@ -55,16 +61,22 @@ if (!phNative) {
     var list = window.__campablePersonalText;
     if (!list || !list.length || typeof value !== 'string' || !value) return value;
     var lower = value.toLowerCase();
-    for (var i = 0; i < list.length; i++) {
-      var item = list[i];
-      if (lower.indexOf(item.toLowerCase()) === -1) continue;
-      var literal = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Longest first: a shorter entry ("Tacoma") replaced first would leave a
+    // longer one ("123 Main St, Tacoma") unmatched and its street exposed.
+    var items = list.slice().sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < items.length; i++) {
+      if (lower.indexOf(items[i].toLowerCase()) === -1) continue;
+      var literal = items[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       // A fixed mask, so the replay doesn't show the address's length.
       value = value.replace(new RegExp(literal, 'gi'), '***');
       lower = value.toLowerCase();
     }
     return value;
   }
+
+  // Attributes that never hold text a person typed. Masking them could only
+  // break the replay (a town named "Index" would rewrite z-index in CSS).
+  var STRUCTURAL_ATTR = /^(?:_cssText|style|class|src|srcset|rr_.*)$/;
 
   var token = 'phc_1csJVtTghShxkA6tijYci9FoTouefkhN1vbrQCj5iDl';
   var config = {
@@ -84,8 +96,13 @@ if (!phNative) {
       maskTextFn: function (text) {
         return maskPersonal(text);
       },
+      // Links carry the search in their query string, URL-encoded
+      // (from_location=123+Main+St) and with the raw question (q), so the
+      // param scrub runs first. Setting maskAttributeFn makes rrweb send
+      // whole style attributes instead of diffs; a small cost for this.
       maskAttributeFn: function (name, value) {
-        return maskPersonal(value);
+        if (typeof value !== 'string' || STRUCTURAL_ATTR.test(name)) return value;
+        return maskPersonal(scrubParams(value));
       },
       // Replays record network requests. Drop every query string: search
       // URLs carry the typed origin address and the question. SEC-16.

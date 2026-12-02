@@ -20,6 +20,8 @@ describe("markPersonalText", () => {
   test("skips the home bases the form offers, which aren't personal", () => {
     markPersonalText("seattle");
     markPersonalText("Bend");
+    markPersonalText("Bend, OR");
+    markPersonalText("jackson, wy");
     expect(window.__campablePersonalText ?? []).toEqual([]);
   });
 

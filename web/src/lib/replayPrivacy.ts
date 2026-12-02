@@ -10,7 +10,7 @@
  * Mark a value before it renders: the recorder serializes DOM changes in a
  * microtask after React commits, ahead of any effect.
  */
-import { KNOWN_BASE_KEYS } from "./bases";
+import { DRIVE_FROM } from "./bases";
 
 declare global {
   interface Window {
@@ -22,11 +22,17 @@ declare global {
 // Shorter than this would mask ordinary words across the page.
 const MIN_LENGTH = 3;
 
+// The form's home bases, by key and label ("bend", "Bend, OR", "Bend"): city
+// names anyone could pick, not personal, and masking them would hide the
+// form's own options.
+const KNOWN = new Set(
+  DRIVE_FROM.flatMap(([key, label]) => [key, label.toLowerCase(), label.split(",")[0].toLowerCase()]),
+);
+
 export function markPersonalText(value: string | null | undefined): void {
   const text = value?.trim();
   if (!text || text.length < MIN_LENGTH) return;
-  // The form's home bases are city names anyone could pick, not personal.
-  if (KNOWN_BASE_KEYS.includes(text.toLowerCase())) return;
+  if (KNOWN.has(text.toLowerCase())) return;
   const list = (window.__campablePersonalText ??= []);
   if (!list.includes(text)) list.push(text);
 }

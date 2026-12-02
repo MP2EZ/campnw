@@ -10,8 +10,10 @@ import { markPersonalText } from "../lib/replayPrivacy";
 type TextFn = (text: string, el: Element | null) => string;
 type AttrFn = (name: string, value: string, el: Element) => string;
 type ReplayConfig = { maskTextSelector?: string; maskTextFn: TextFn; maskAttributeFn: AttrFn };
+type PhEvent = { event: string; properties: Record<string, unknown> };
 
 let replay: ReplayConfig;
+let beforeSend: (e: PhEvent) => PhEvent | null;
 
 beforeAll(() => {
   const src = readFileSync(resolve(__dirname, "../../public/posthog-init.js"), "utf8");
@@ -19,8 +21,11 @@ beforeAll(() => {
   delete w.posthog;
   document.head.appendChild(document.createElement("script"));
   new Function(src)();
-  const calls = (w.posthog as { _i: [string, { session_recording: ReplayConfig }][] })._i;
+  const calls = (w.posthog as {
+    _i: [string, { session_recording: ReplayConfig; before_send: typeof beforeSend }][];
+  })._i;
   replay = calls[0][1].session_recording;
+  beforeSend = calls[0][1].before_send;
 });
 
 beforeEach(() => {
@@ -62,6 +67,13 @@ describe("replay text masking", () => {
     expect(replay.maskTextFn("Ohanapecosh · 5 sites", el())).toBe("Ohanapecosh · 5 sites");
   });
 
+  test("a shorter entry marked first doesn't expose a longer one", () => {
+    markPersonalText("Tacoma");
+    markPersonalText("123 Main St, Tacoma");
+    const out = replay.maskTextFn("4 sites within 2 hours of 123 Main St, Tacoma", el());
+    expect(out).toBe("4 sites within 2 hours of ***");
+  });
+
   test("treats regex characters in an address literally", () => {
     markPersonalText("Unit (4) 1+1 St.");
     expect(replay.maskTextFn("Near Unit (4) 1+1 St.", el())).not.toContain("1+1");
@@ -82,8 +94,35 @@ describe("replay attribute masking", () => {
     expect(replay.maskAttributeFn("value", "123 Main St", document.createElement("option"))).not.toContain("Main");
   });
 
+  test("masks the search params in a link, encoded or not", () => {
+    markPersonalText("123 Main St");
+    const href = "/?start_date=2027-06-01&from_location=123+Main+St&q=camping+near+98+elm+ave";
+    const out = replay.maskAttributeFn("href", href, document.createElement("a"));
+    expect(out).not.toMatch(/Main|elm/i);
+    expect(out).toContain("start_date=2027-06-01");
+    expect(replay.maskAttributeFn("href", "/?from=123%20Main%20St", document.createElement("a"))).not.toContain("Main");
+  });
+
+  test("leaves inlined CSS and styles alone", () => {
+    markPersonalText("Index");
+    expect(replay.maskAttributeFn("_cssText", ".a { z-index: 5 }", document.createElement("style"))).toBe(".a { z-index: 5 }");
+    expect(replay.maskAttributeFn("style", "z-index: 5", el())).toBe("z-index: 5");
+  });
+
   test("leaves other attributes alone", () => {
     markPersonalText("123 Main St");
     expect(replay.maskAttributeFn("class", "sb-seg-value", el())).toBe("sb-seg-value");
+  });
+});
+
+describe("autocapture text", () => {
+  test("a clicked button's text loses the typed origin", () => {
+    markPersonalText("123 Main St");
+    const out = beforeSend({
+      event: "$autocapture",
+      properties: { $el_text: "Where Near 123 Main St", $elements_chain: 'button:text="Where Near 123 Main St"' },
+    });
+    expect(JSON.stringify(out)).not.toContain("Main");
+    expect(out?.properties.$el_text).toBe("Where Near ***");
   });
 });

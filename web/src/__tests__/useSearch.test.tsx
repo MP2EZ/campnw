@@ -725,7 +725,14 @@ describe("typed origins reach the replay mask", () => {
 
   test("an origin in a shared link is marked before the first render", () => {
     window.history.replaceState(null, "", "/?start_date=2027-06-01&end_date=2027-06-03&from_location=12%20Oak%20Rd");
-    renderHook(() => useSearch(null));
-    expect(window.__campablePersonalText).toContain("12 Oak Rd");
+    // Read during the first render itself: marking in an effect would be too
+    // late, after the recorder has serialized the DOM.
+    let seenAtRender: string[] | undefined;
+    renderHook(() => {
+      const s = useSearch(null);
+      seenAtRender ??= [...(window.__campablePersonalText ?? [])];
+      return s;
+    });
+    expect(seenAtRender).toContain("12 Oak Rd");
   });
 });
