@@ -46,6 +46,26 @@ if (!phNative) {
     return value;
   }
 
+  // Replays mask inputs, but a typed origin address comes back as page text
+  // and attributes (answer headline, live region, "Near …" labels). The app
+  // lists such strings on window.__campablePersonalText (src/lib/
+  // replayPrivacy.ts); every recorded text node and attribute value has them
+  // masked, and the rest of the page stays readable. MAINT-40.
+  function maskPersonal(value) {
+    var list = window.__campablePersonalText;
+    if (!list || !list.length || typeof value !== 'string' || !value) return value;
+    var lower = value.toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (lower.indexOf(item.toLowerCase()) === -1) continue;
+      var literal = item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // A fixed mask, so the replay doesn't show the address's length.
+      value = value.replace(new RegExp(literal, 'gi'), '***');
+      lower = value.toLowerCase();
+    }
+    return value;
+  }
+
   var token = 'phc_1csJVtTghShxkA6tijYci9FoTouefkhN1vbrQCj5iDl';
   var config = {
     // Native has no relative /ingest (the page is the local bundle), so it
@@ -58,6 +78,15 @@ if (!phNative) {
     capture_exceptions: true,
     session_recording: {
       maskAllInputs: true,
+      // '*' sends every text node through maskTextFn, which changes only
+      // the personal strings above (the default masks every character).
+      maskTextSelector: '*',
+      maskTextFn: function (text) {
+        return maskPersonal(text);
+      },
+      maskAttributeFn: function (name, value) {
+        return maskPersonal(value);
+      },
       // Replays record network requests. Drop every query string: search
       // URLs carry the typed origin address and the question. SEC-16.
       maskCapturedNetworkRequestFn: function (request) {

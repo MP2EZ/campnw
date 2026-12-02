@@ -14,6 +14,7 @@ let capturedOnCoverage: ((matched: number, checked: number) => void) | null = nu
 let capturedSignal: AbortSignal | null = null;
 let capturedOnUnavailable: ((r: CampgroundResult) => void) | null = null;
 let capturedOnTiming: ((t: unknown) => void) | null = null;
+let capturedOnParsed: ((p: Record<string, unknown>) => void) | null = null;
 
 const shell = vi.hoisted(() => ({ native: false }));
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => shell.native } }));
@@ -35,6 +36,7 @@ vi.mock("../api", () => ({
       // 5 onWarnings, 6 onCoverage, 7 onNotReleased
       capturedOnDiagnosis = (rest[0] as ((e: unknown) => void)) ?? null;
       capturedSignal = (rest[1] as AbortSignal) ?? null;
+      capturedOnParsed = (rest[2] as ((p: Record<string, unknown>) => void)) ?? null;
       capturedOnWarnings = (rest[5] as ((w: unknown[]) => void)) ?? null;
       capturedOnCoverage =
         (rest[6] as ((matched: number, checked: number) => void)) ?? null;
@@ -690,5 +692,40 @@ describe("useSearch history entries", () => {
     await run();
     expect(window.history.length).toBe(before);
     expect(window.location.search).toContain("start_date=2026-06-01");
+  });
+});
+
+// MAINT-40: a typed origin becomes page text, so the replay recorder must know
+// it before anything renders it.
+describe("typed origins reach the replay mask", () => {
+  beforeEach(() => {
+    delete window.__campablePersonalText;
+    window.history.replaceState(null, "", "/");
+  });
+
+  test("a search with a typed origin marks it", async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch(
+        { start_date: "2027-06-01", end_date: "2027-06-03", from_location: "123 Main St" }, "find");
+    });
+    expect(window.__campablePersonalText).toContain("123 Main St");
+  });
+
+  test("an origin the question parser finds is marked", async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch({ q: "camping near 98 elm ave" }, "find");
+    });
+    act(() => {
+      capturedOnParsed?.({ start_date: "2027-06-01", end_date: "2027-06-03", from_location: "98 elm ave" });
+    });
+    expect(window.__campablePersonalText).toContain("98 elm ave");
+  });
+
+  test("an origin in a shared link is marked before the first render", () => {
+    window.history.replaceState(null, "", "/?start_date=2027-06-01&end_date=2027-06-03&from_location=12%20Oak%20Rd");
+    renderHook(() => useSearch(null));
+    expect(window.__campablePersonalText).toContain("12 Oak Rd");
   });
 });
