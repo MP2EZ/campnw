@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { KNOWN_BASE_KEYS } from "../lib/bases";
 
 // SEC-16: custom origin addresses and free-text queries in the page URL must
 // not reach PostHog. Runs the real public/posthog-init.js against a stub.
@@ -18,36 +17,91 @@ function loadConfig() {
 describe("posthog-init before_send", () => {
   const send = (props: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     loadConfig().before_send({ event: "$pageview", properties: props, ...extra });
+  const leaky = "https://campable.co/?from_location=12+Elm+St%2C+Olympia&q=near+my+house&state=WA";
+  const ADDRESS = /Elm|Olympia|near/i;
 
-  test("redacts a custom from address and the q text", () => {
+  function expectMasked(value: string, label: string) {
+    expect(value, label).not.toMatch(ADDRESS);
+    const url = new URL(value, "https://campable.co");
+    expect(url.searchParams.get("from_location"), label).toBe("<masked>");
+    expect(url.searchParams.get("q"), label).toBe("<masked>");
+    expect(url.searchParams.get("state"), label).toBe("WA");
+  }
+
+  test("masks the address and question in the page URL", () => {
+    const out = send({ $current_url: leaky });
+    expectMasked((out.properties as Record<string, string>).$current_url, "$current_url");
+  });
+
+  test("masks the from param that API URLs use", () => {
+    const out = send({ $current_url: "https://campable.co/api/search?from=1+Main+St&nights=2" });
+    const value = (out.properties as Record<string, string>).$current_url;
+    expect(value).not.toContain("Main");
+    expect(value).toContain("nights=2");
+  });
+
+  // DEBUG-39: posthog-js 1.455 copies the session's first URL and referrer
+  // onto every event as $session_entry_url / $session_entry_referrer.
+  test("masks every URL property, including session entry URLs", () => {
+    const urlKeys = [
+      "$current_url",
+      "$referrer",
+      "$session_entry_url",
+      "$session_entry_referrer",
+      "$initial_current_url",
+      "$initial_referrer",
+      "$some_future_url",
+    ];
+    const props = () => Object.fromEntries(urlKeys.map((k) => [k, leaky]));
+    const out = send(props(), { $set: props(), $set_once: props() });
+    for (const bag of [out.properties, out.$set, out.$set_once] as Record<string, string>[]) {
+      for (const key of urlKeys) expectMasked(bag[key], key);
+    }
+  });
+
+  test("masks nested and relative URLs: autocapture links and web vitals", () => {
+    const href = "/?from_location=12+Elm+St%2C+Olympia&q=near+my+house&state=WA";
     const out = send({
-      $current_url: "https://campable.co/?from_location=12+Elm+St%2C+Olympia&q=near+my+house&state=WA",
+      $elements: [{ tag_name: "a", attr__href: href, $el_text: "Edit search" }],
+      $elements_chain: `a.map-summary-edit:attr__href="${href}"href="${href}"nth-child="2"`,
+      $web_vitals_LCP_event: { $current_url: leaky, navigationURL: leaky, value: 1200 },
     });
-    const url = new URL((out.properties as Record<string, string>).$current_url);
-    expect(url.searchParams.get("from_location")).toBe("custom");
-    expect(url.searchParams.get("q")).toBe("redacted");
-    expect(url.searchParams.get("state")).toBe("WA");
+    const props = out.properties as {
+      $elements: { attr__href: string; $el_text: string }[];
+      $elements_chain: string;
+      $web_vitals_LCP_event: { $current_url: string; navigationURL: string; value: number };
+    };
+    expectMasked(props.$elements[0].attr__href, "attr__href");
+    expect(props.$elements[0].$el_text).toBe("Edit search");
+    expect(props.$elements_chain).not.toMatch(ADDRESS);
+    expect(props.$elements_chain).toContain("state=WA");
+    expectMasked(props.$web_vitals_LCP_event.$current_url, "web vitals url");
+    expectMasked(props.$web_vitals_LCP_event.navigationURL, "web vitals navigationURL");
+    expect(props.$web_vitals_LCP_event.value).toBe(1200);
   });
 
-  test("keeps a known base", () => {
-    const out = send({ $referrer: "https://campable.co/?from_location=seattle" });
-    expect((out.properties as Record<string, string>).$referrer).toContain("from_location=seattle");
-  });
-
-  test("scrubs person initial URLs too", () => {
-    const out = send({}, { $set_once: { $initial_current_url: "https://campable.co/?from=1+Main+St" } });
-    expect((out.$set_once as Record<string, string>).$initial_current_url).toContain("from=custom");
+  test("leaves strings without those params alone", () => {
+    const props = { label: "from 1 Main St", $current_url: "https://campable.co/?state=WA&nights=2" };
+    expect(send({ ...props }).properties).toEqual(props);
   });
 
   test("leaves non-URL values and missing properties alone", () => {
-    expect(send({ $current_url: "not a url" }).properties).toEqual({ $current_url: "not a url" });
+    expect(send({ $current_url: "not a url", n: 3, ok: true }).properties).toEqual({
+      $current_url: "not a url",
+      n: 3,
+      ok: true,
+    });
     expect(loadConfig().before_send({ event: "x" })).toEqual({ event: "x" });
   });
 
-  test("its base list matches the app's", () => {
-    const code = readFileSync(resolve(__dirname, "../../public/posthog-init.js"), "utf8");
-    const list = code.match(/KNOWN_BASES = \[([^\]]*)\]/)![1];
-    expect(list.match(/[a-z]+/g)!.sort()).toEqual([...KNOWN_BASE_KEYS].sort());
+  // posthog-js builds some URLs (the /flags request's person properties) after
+  // before_send would run, or never runs it on them; the SDK must mask those.
+  test("has posthog-js mask the same params itself", () => {
+    const config = loadConfig() as unknown as Record<string, unknown>;
+    expect(config.mask_personal_data_properties).toBe(true);
+    expect(config.custom_personal_data_properties).toEqual(
+      expect.arrayContaining(["from", "from_location", "q"]),
+    );
   });
 });
 
