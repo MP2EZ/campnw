@@ -1,12 +1,16 @@
 /** Search state and SSE stream orchestration (handleSearch). */
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { Capacitor } from "@capacitor/core";
 import { getPosthog, searchCampsitesStream, saveSearchHistory, track } from "../api";
 import { answerSentence } from "../results/answer";
+import { markPersonalText } from "../lib/replayPrivacy";
 import type {
   CampgroundResult, SearchParams, SearchResponse, SearchWarning,
   DiagnosisEvent, SearchTiming, UserData,
 } from "../api";
+import { friendlyError, onReconnect } from "../lib/network";
+import { scrollBehavior } from "../lib/theme";
 
 /**
  * Read a SearchParams back out of the query string (the inverse of what
@@ -91,6 +95,8 @@ export interface UseSearchReturn {
   /** Re-run the current search with a higher `limit` to check more campgrounds. */
   checkRest: (limit: number) => void;
   resetSearch: () => void;
+  /** Runs the last search again (item 19). */
+  retrySearch: () => void;
 }
 
 export function useSearch(user: UserData | null): UseSearchReturn {
@@ -104,9 +110,17 @@ export function useSearch(user: UserData | null): UseSearchReturn {
   const [sourceFilter, setSourceFilter] = useState<Set<string>>(new Set());
   // Seeded from the URL so the search bar's first render already reflects a
   // shared link.
-  const [activeSearchParams, setActiveSearchParams] = useState<SearchParams | null>(
-    () => parseSearchParamsFromUrl(),
-  );
+  const [activeSearchParams, setActiveParamsState] = useState<SearchParams | null>(() => {
+    const p = parseSearchParamsFromUrl();
+    markPersonalText(p?.from_location);
+    return p;
+  });
+  // Every search's params pass through here, so a typed origin is marked for
+  // the replay mask before anything renders it (MAINT-40).
+  const setActiveSearchParams = useCallback((p: SearchParams | null) => {
+    markPersonalText(p?.from_location);
+    setActiveParamsState(p);
+  }, []);
   const lastSearchParams = useRef<SearchParams | null>(null);
   const lastSearchMode = useRef<SearchMode>("find");
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -176,7 +190,7 @@ export function useSearch(user: UserData | null): UseSearchReturn {
     clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = setTimeout(() => {
       document.querySelector(".results")?.scrollIntoView?.({
-        behavior: "smooth", block: "start",
+        behavior: scrollBehavior(), block: "start",
       });
     }, 100);
 
@@ -187,9 +201,16 @@ export function useSearch(user: UserData | null): UseSearchReturn {
         url.searchParams.set(k, String(v));
       }
     }
-    // pushState so Back undoes a search instead of leaving the site.
+    // On the web, pushState so Back undoes a search instead of leaving the
+    // site. In the iOS app, replace it: nothing restores a search on popstate,
+    // so an edge swipe-back would flash the last page and leave the URL out of
+    // step with the results shown. Keep React Router's state on the entry.
     if (url.toString() !== window.location.href) {
-      window.history.pushState(null, "", url.toString());
+      if (Capacitor.isNativePlatform()) {
+        window.history.replaceState(window.history.state, "", url.toString());
+      } else {
+        window.history.pushState(null, "", url.toString());
+      }
     }
 
     const streamedResults: CampgroundResult[] = [];
@@ -298,7 +319,8 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       },
       (err) => {
         if (!current()) return;
-        setError(err.message);
+        // Not the WebView's "Load failed" (item 19).
+        setError(friendlyError(err, "Couldn't finish that search."));
         setLoading(false);
         searchAbortRef.current = null;
         track("search_failed", {
@@ -380,7 +402,7 @@ export function useSearch(user: UserData | null): UseSearchReturn {
         timing = t;
       },
     );
-  }, [user]);
+  }, [user, setActiveSearchParams]);
 
   const checkRest = useCallback((limit: number) => {
     // activeSearchParams, not the form's params: for a natural-language search
@@ -410,8 +432,24 @@ export function useSearch(user: UserData | null): UseSearchReturn {
     }
   }, [handleSearch]);
 
+  // Run the failed search again: from the error's Try again, or by itself
+  // when the connection returns. Always fresh: availability is never shown
+  // from a cache as current (item 19).
+  const retrySearch = useCallback(() => {
+    if (lastSearchParams.current) handleSearch(lastSearchParams.current, lastSearchMode.current);
+  }, [handleSearch]);
+  useEffect(() => {
+    if (!error) return;
+    // Only where the error is showing: from another page a retry would
+    // rewrite that page's URL and report a search nobody started.
+    return onReconnect(() => {
+      if (window.location.pathname === "/") retrySearch();
+    });
+  }, [error, retrySearch]);
+
   return {
     searchId: searchIdRef.current,
+    retrySearch,
     results,
     loading,
     error,
@@ -433,6 +471,8 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       setLoading(false);
       setResults(null);
       setLiveAnnouncement("");
+      // Or a reconnect would rerun the search that was just cleared.
+      setError(null);
     }, []),
   };
 }

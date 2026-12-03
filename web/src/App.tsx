@@ -1,21 +1,29 @@
 import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo, lazy, Suspense } from "react";
 import { Helmet } from "react-helmet-async";
+import { Capacitor } from "@capacitor/core";
 import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { getPosthog, getRecommendations, track } from "./api";
-import type { Recommendation, SearchParams } from "./api";
+import type { Recommendation, SearchParams, UserData } from "./api";
 import { WatchPanel } from "./components/WatchPanel";
 import { PushAlertSheet } from "./components/PushAlertSheet";
 import { usePendingAlert } from "./lib/pushAlerts";
 import { useNativePushSync } from "./hooks/useNativePushSync";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { OfflineBanner } from "./components/OfflineBanner";
+import { AnalyticsConsentPrompt } from "./components/AnalyticsConsentPrompt";
 const AuthModal = lazy(() => import("./components/AuthModal").then(m => ({ default: m.AuthModal })));
 const ShortcutHelpModal = lazy(() => import("./components/ShortcutHelpModal").then(m => ({ default: m.ShortcutHelpModal })));
 import { UserMenu } from "./components/UserMenu";
 import { ProBadge } from "./components/ProBadge";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Lockup } from "./components/brand/Lockup";
-import { IconSun, IconMoon } from "./icons";
+import { IconSun, IconMoon, IconChevronLeft } from "./icons";
+import { TabBar } from "./components/TabBar";
+import { useNativeStatusBar } from "./hooks/useNativeStatusBar";
+import { useTabNavigation } from "./hooks/useTabNavigation";
+import { routeInfo, TAB_ROOT } from "./lib/nativeNav";
+import { isDark, loadThemePref, saveThemePref, toggledPref, type ThemePref } from "./lib/theme";
 import { useAuth } from "./hooks/useAuth";
 import { useSearch } from "./hooks/useSearch";
 import type { SearchMode } from "./hooks/useSearch";
@@ -33,6 +41,8 @@ const About = lazy(() => import("./pages/About"));
 const ResultsPage = lazy(() => import("./results/ResultsPage"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Terms = lazy(() => import("./pages/Terms"));
+const Account = lazy(() => import("./pages/Account"));
+const WatchlistPage = lazy(() => import("./pages/WatchlistPage"));
 import { Footer } from "./components/Footer";
 import { KNOWN_BASE_KEYS } from "./lib/bases";
 import { toIsoDate } from "./lib/dates";
@@ -123,12 +133,16 @@ export default function App() {
     results, loading, error, searchDates, sourceFilter, filteredResults,
     activeSearchParams, liveAnnouncement,
     maxResults, completedAt, handleSearch, checkRest, resetSearch, searchId,
+    retrySearch,
   } = useSearch(user ?? null);
 
   const [watchPanelOpen, setWatchPanelOpen] = useState(false);
   useNativePushSync(user?.id);
   const [pushAlert, clearPushAlert] = usePendingAlert();
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  // Closing onboarding hides it for this user even if the save that marks it
+  // done failed; it comes back next launch rather than trapping them now.
+  const [onboardingClosedFor, setOnboardingClosedFor] = useState<UserData["id"] | null>(null);
   const [authEntryPoint, setAuthEntryPoint] = useState("unknown");
   const [helpModalOpen, setHelpModalOpen] = useState(false);
   // Pages (Trips, Pricing) ask for the sign-in modal through an event.
@@ -142,11 +156,58 @@ export default function App() {
   }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
-  const [darkMode, setDarkMode] = useState(() => {
-    const saved = localStorage.getItem("campable-dark");
-    if (saved !== null) return saved === "true";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  });
+  // System / Light / Dark (FEAT-34). System follows the device live.
+  const [osDark, setOsDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const [themePref, setThemePref] = useState<ThemePref>(() => loadThemePref(osDark));
+  const darkMode = isDark(themePref, osDark);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  const chooseTheme = useCallback((pref: ThemePref) => {
+    setThemePref(pref);
+    saveThemePref(pref);
+  }, []);
+
+  // The iOS app navigates like an app (FEAT-17): a tab bar, a back button on
+  // secondary pages, no hamburger or footer. The web is unchanged.
+  const native = Capacitor.isNativePlatform();
+  const route = routeInfo(location.pathname);
+  useNativeStatusBar(darkMode);
+  const switchTab = useTabNavigation(native);
+  useEffect(() => {
+    if (native) document.documentElement.classList.add("native-app");
+  }, [native]);
+  // A swipe-back or a tab change must not leave the watchlist open over the
+  // page it left.
+  useEffect(() => {
+    setWatchPanelOpen(false);
+  }, [location.key]);
+  // Tell VoiceOver the page changed: focus the new page's heading. Not on
+  // first load, and not on the web, which keeps the browser's behavior.
+  const firstRoute = useRef(true);
+  useEffect(() => {
+    if (!native) return;
+    if (firstRoute.current) {
+      firstRoute.current = false;
+      return;
+    }
+    let tries = 0;
+    let frame = 0;
+    const focusHeading = () => {
+      const h1 = document.querySelector<HTMLElement>("main h1");
+      if (!h1) {
+        if (++tries < 30) frame = requestAnimationFrame(focusHeading);
+        return;
+      }
+      if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
+      h1.focus({ preventScroll: true });
+    };
+    frame = requestAnimationFrame(focusHeading);
+    return () => cancelAnimationFrame(frame);
+  }, [native, location.pathname]);
 
   const [mainMode, setMainMode] = useState<"search" | "plan">("search");
   // The search bar lives in the sticky header on the search page (P4b).
@@ -179,7 +240,6 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", darkMode ? "dark" : "light");
-    localStorage.setItem("campable-dark", String(darkMode));
   }, [darkMode]);
 
   const searchContextValue = useMemo(() => ({
@@ -217,6 +277,21 @@ export default function App() {
 
   useKeyboardShortcuts(shortcuts);
 
+  // The web header's sun/moon: two states, landing on System when the
+  // device already shows the one picked.
+  const toggleTheme = useCallback(() => {
+    chooseTheme(toggledPref(themePref, osDark));
+    track("dark_mode_toggled", { to: darkMode ? "light" : "dark" });
+  }, [chooseTheme, themePref, osDark, darkMode]);
+
+  const goBack = () => {
+    if (route.root) return;
+    // No history (a cold start from an alert or a link): go to the parent.
+    if (location.key === "default") navigate(route.parent, { replace: true });
+    else navigate(-1);
+  };
+  const backLabel = route.root ? "" : route.tab === "trips" ? "Trips" : route.tab === "account" ? "Account" : "Search";
+
   return (
     <SearchContext.Provider value={searchContextValue}>
       <Helmet>
@@ -232,6 +307,15 @@ export default function App() {
       {/* Outside .app so it spans the window. Each page owns its h1 (the
           answer, on the search page), so the wordmark is a plain link. */}
       <header ref={headerRef} className={`app-header${showBar ? " has-search" : ""}`}>
+        {native && !route.root ? (
+        <div className="header-row native-back-row">
+          <button type="button" className="native-back" onClick={goBack} aria-label={`Back to ${backLabel}`}>
+            <IconChevronLeft className="icon" />
+            <span>{backLabel}</span>
+          </button>
+          {route.title && <span className="native-title" aria-hidden="true">{route.title}</span>}
+        </div>
+        ) : (
         <div className="header-row">
           <a href="/" className="wordmark-link" aria-label="Campable home"
             onClick={(e) => { e.preventDefault(); resetSearch(); navigate("/"); }}>
@@ -243,6 +327,7 @@ export default function App() {
                 userDefaults={user ? { from: resolveHomeBase(user.home_base) || user.default_from, nights: user.default_nights } : undefined} />
             </div>
           )}
+          {!native && (
           <div className="header-actions">
             <nav className="header-secondary" aria-label="Main navigation">
               {user && (
@@ -258,7 +343,7 @@ export default function App() {
               </button>
               <button
                 className="header-btn theme-toggle"
-                onClick={() => { setDarkMode(!darkMode); track("dark_mode_toggled", { to: darkMode ? "light" : "dark" }); }}
+                onClick={toggleTheme}
                 aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
               >
                 {darkMode ? <IconSun className="icon" /> : <IconMoon className="icon" />}
@@ -321,7 +406,7 @@ export default function App() {
                   )}
                   <button
                     className="header-btn theme-toggle"
-                    onClick={() => { setDarkMode(!darkMode); setMobileMenuOpen(false); }}
+                    onClick={() => { toggleTheme(); setMobileMenuOpen(false); }}
                     aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
                   >
                     {darkMode ? <><IconSun className="icon" /> Light</> : <><IconMoon className="icon" /> Dark</>}
@@ -330,7 +415,9 @@ export default function App() {
               )}
             </div>
           </div>
+          )}
         </div>
+        )}
       </header>
 
       <div className="app">
@@ -342,7 +429,7 @@ export default function App() {
         <PushAlertSheet
           alert={pushAlert}
           onClose={clearPushAlert}
-          onOpenWatchlist={() => setWatchPanelOpen(true)}
+          onOpenWatchlist={() => (native ? switchTab("watchlist") : setWatchPanelOpen(true))}
         />
       )}
       <Suspense fallback={null}>
@@ -353,9 +440,10 @@ export default function App() {
             onClose={() => setAuthModalOpen(false)}
           />
         )}
-        {user && !user.onboarding_complete && (
-          <OnboardingModal onClose={() => {}} />
+        {user && !user.onboarding_complete && onboardingClosedFor !== user.id && (
+          <OnboardingModal onClose={() => setOnboardingClosedFor(user.id)} />
         )}
+        {native && <AnalyticsConsentPrompt />}
         {helpModalOpen && (
           <ShortcutHelpModal
             open={helpModalOpen}
@@ -373,6 +461,7 @@ export default function App() {
           skip link above resolved to two elements on some routes and none on
           others. */}
       <main id="main-content">
+      <OfflineBanner />
       <Routes>
         <Route path="/plan" element={<TripPlanner />} />
         <Route path="/map" element={<MapView />} />
@@ -385,6 +474,8 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
+        <Route path="/watchlist" element={<WatchlistPage />} />
+        <Route path="/account" element={<Account themePref={themePref} onThemeChange={(pref) => { chooseTheme(pref); track("theme_set", { to: pref }); }} />} />
         <Route path="/" element={
           <div className={showBar ? "home-frame home-frame--wide" : "home-frame"}>
           <div className="mode-tabs" role="tablist" aria-label="Discovery mode">
@@ -422,7 +513,14 @@ export default function App() {
 
       {user?.recommendations_enabled && <RecommendationRow onSearch={handleSearch} />}
 
-      {error && <div className="error-banner" role="alert">{error}</div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}{" "}
+          <button type="button" className="error-banner-retry" onClick={retrySearch}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {results && (
         <Suspense fallback={null}>
@@ -439,8 +537,24 @@ export default function App() {
       </main>
       </Suspense>
       </ErrorBoundary>
-      <Footer />
+      {!native && <Footer />}
     </div>
+    {native && (
+      <TabBar
+        onSelect={(tab) => {
+          if (tab === "watchlist") track("watchlist_opened", {});
+          switchTab(tab);
+        }}
+        onReselect={(tab) => {
+          if (tab === "search") {
+            resetSearch();
+            setMainMode("search");
+          }
+          navigate(TAB_ROOT[tab], { replace: true });
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    )}
     </SearchContext.Provider>
   );
 }

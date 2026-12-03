@@ -134,6 +134,39 @@
 html {
   /* Anchors and scrollIntoView stop below the sticky header. App measures it. */
   scroll-padding-top: var(--header-h, 0px);
+  /* Form controls, scrollbars and the iOS keyboard follow the page's theme
+     (item 21). */
+  color-scheme: light dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Larger Text (item 21): the WebView ignores the iOS text size unless the
+   page asks for it. -apple-system-body sets the root size from it, and every
+   rem size scales with it. App only: on a Mac, Safari's body size is 13px.
+   main.tsx adds .native-app before the first paint. */
+@supports (font: -apple-system-body) {
+  html.native-app {
+    font: -apple-system-body;
+  }
+}
+
+/* Reduced motion (item 21): no animation or transition beyond an instant. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {
@@ -156,6 +189,18 @@ body {
 
 input, select, textarea, button {
   font: inherit;
+}
+
+/* iOS zooms the page into a focused field whose text is under 16px and
+   leaves it zoomed (item 20). On touch screens every text field gets at
+   least --text-input; !important because component rules (.auth-form
+   input, .chat-input, .sb-input...) size their own fields. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]),
+  select,
+  textarea {
+    font-size: var(--text-input) !important;
+  }
 }
 
 /* ─── Touch interaction baseline (v1.46) ──────────────────────────────
@@ -417,7 +462,7 @@ h1, h2, h3 {
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   cursor: pointer;
   transition: opacity var(--transition-fast);
@@ -428,7 +473,7 @@ h1, h2, h3 {
 }
 
 .results-summary-action:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -491,6 +536,10 @@ h1, h2, h3 {
 
   /* 40px by explicit declaration, and in a seven-across row where adjacent
      mis-taps are most likely. */
+
+  .watch-action-btn {
+    min-width: 44px;
+  }
 
   .watch-close {
     min-width: 44px;
@@ -610,7 +659,7 @@ h1, h2, h3 {
 }
 
 .recommendation-card:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -633,7 +682,7 @@ h1, h2, h3 {
 
 .recommendation-reason {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -647,7 +696,46 @@ h1, h2, h3 {
   margin-bottom: var(--space-4);
 }
 
+.error-banner-retry,
+.offline-banner-retry {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-semi);
+  text-decoration: underline;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+/* No connection (item 19). */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: var(--text-md);
+}
+
+.offline-banner-retry,
+.error-banner-retry {
+  min-height: 44px;
+}
+
 /* ─── Focus styles ─────────────────────────────────────────────────── */
+
+/* Headings that receive focus from script (a dialog opening, a page or
+   panel swapping its content) so VoiceOver reads them: not keyboard stops,
+   so no ring (item 21). */
+:is(h1, h2, h3, p, [data-menu-panel])[tabindex="-1"]:focus {
+  outline: none;
+}
 
 :focus-visible {
   /* v1.48 D12 ring; --focus-ring has its own dark value. */
@@ -867,6 +955,40 @@ h1, h2, h3 {
 
 .watch-list {
   padding: var(--space-2) 0;
+  margin: 0;
+  list-style: none;
+}
+
+.watch-item-name:focus {
+  outline: none;
+}
+
+.watch-row-error {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--error-text);
+}
+
+.watch-confirm-delete {
+  color: var(--error-text);
+  border-color: currentColor;
+  font-weight: var(--weight-semi);
+}
+
+.watch-signin-row {
+  background: var(--chip-bg);
+  color: var(--text);
+}
+
+.watch-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-4);
+  text-decoration: none;
+}
+
+.watch-error p {
+  margin: 0 0 var(--space-2);
 }
 
 .watch-item {
@@ -993,7 +1115,7 @@ h1, h2, h3 {
 }
 
 .auth-form input:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
 }
 
@@ -1015,7 +1137,7 @@ h1, h2, h3 {
 .auth-switch-btn {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   font-size: inherit;
   text-decoration: underline;
@@ -1127,7 +1249,6 @@ h1, h2, h3 {
 .prefs-form input[type="number"]:focus,
 .prefs-form select:focus {
   border-color: var(--accent);
-  outline: none;
 }
 
 .prefs-actions {
@@ -1187,7 +1308,7 @@ h1, h2, h3 {
 }
 
 .prefs-toggle input[type="checkbox"]:focus-visible + .toggle-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   accent-color: var(--accent);
   flex-shrink: 0;
@@ -1298,7 +1419,7 @@ h1, h2, h3 {
 
 .poll-notification-status--sent {
   background: var(--chip-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--chip-border);
 }
 
@@ -1327,7 +1448,7 @@ h1, h2, h3 {
 
 .header-btn.active {
   background: var(--bg-toggle);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--border);
   border-bottom: 2px solid var(--accent);
   font-weight: var(--weight-semi);
@@ -1346,6 +1467,9 @@ a.header-btn {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 120px);
+  /* svh: fits under mobile browser chrome without resizing as it collapses
+     mid-scroll. In the app the WebView itself shrinks for the keyboard. */
+  height: calc(100svh - 120px);
   padding-top: var(--space-2);
 }
 
@@ -1421,7 +1545,7 @@ a.header-btn {
 }
 
 .chat-example-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1503,7 +1627,7 @@ a.header-btn {
 }
 
 .chat-message.assistant .chat-message-content a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -1536,7 +1660,7 @@ a.header-btn {
 
 .tool-call-name {
   font-weight: var(--weight-medium);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 [data-theme="dark"] .tool-call-name {
@@ -1622,7 +1746,7 @@ a.header-btn {
 }
 
 .chat-input:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--accent);
 }
@@ -1647,7 +1771,7 @@ a.header-btn {
   cursor: pointer;
   white-space: nowrap;
   align-self: flex-end;
-  height: 48px;
+  min-height: 48px;
   transition: background var(--transition-base);
 }
 
@@ -1684,8 +1808,8 @@ a.header-btn {
 }
 
 .itinerary-card-index {
-  width: 28px;
-  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--text-on-accent);
@@ -1923,7 +2047,6 @@ a.header-btn {
 
 .trip-name-input:focus {
   border-color: var(--accent);
-  outline: none;
 }
 
 .trip-create-row .btn-primary {
@@ -2009,7 +2132,7 @@ a.header-btn {
 .trip-back-link {
   display: inline-block;
   font-size: var(--text-sm);
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   margin-bottom: var(--space-3);
 }
@@ -2031,7 +2154,7 @@ a.header-btn {
 
 .trip-edit-btn {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -2124,7 +2247,7 @@ a.header-btn {
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   transition: background var(--transition-fast);
 }
@@ -2135,7 +2258,7 @@ a.header-btn {
 
 .save-to-trip-saved {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -2183,6 +2306,8 @@ a.header-btn {
 
 .save-to-trip-create input {
   flex: 1;
+  /* 1rem on touch screens (item 20): let it shrink in the narrow dropdown. */
+  min-width: 0;
   padding: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
@@ -2219,7 +2344,8 @@ a.header-btn {
   background: var(--accent-hover);
 }
 
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"] {
   background: var(--text-muted);
   cursor: not-allowed;
 }
@@ -2245,7 +2371,8 @@ a.header-btn {
 
 .onboarding-modal {
   position: fixed;
-  top: 50%;
+  /* Centered in the safe area, not the whole screen. */
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
   left: 50%;
   transform: translate(-50%, -50%);
   background: var(--bg-card);
@@ -2253,8 +2380,25 @@ a.header-btn {
   box-shadow: var(--shadow-overlay);
   max-width: var(--max-w-modal);
   width: 90vw;
-  padding: var(--space-5);
+  /* With Larger Text or in landscape the content outgrows the screen: the
+     dialog fits inside the safe area, its content scrolls, and the actions
+     stay below it, always on screen (DEBUG-38). */
+  max-height: calc(100vh - 2 * var(--space-4));
+  max-height: calc(
+    100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2 * var(--space-4)
+  );
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   z-index: var(--z-modal);
+}
+
+.onboarding-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5) var(--space-5) 0;
 }
 
 .onboarding-header {
@@ -2267,9 +2411,25 @@ a.header-btn {
 }
 
 .onboarding-subtitle {
+  font-family: inherit;
   color: var(--text-light);
   font-size: var(--text-sm);
+  font-weight: var(--weight-normal);
   margin: 0;
+}
+
+.onboarding-subtitle:focus {
+  outline: none;
+}
+
+.onboarding-error {
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  color: var(--error-text);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-3);
 }
 
 .onboarding-step {
@@ -2333,9 +2493,13 @@ a.header-btn {
 }
 
 .onboarding-actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--space-2);
+  border-top: 1px solid var(--border);
+  padding: var(--space-3) var(--space-5);
 }
 
 /* ─── Share Button ────────────────────────────────────────────────── */
@@ -2353,13 +2517,18 @@ a.header-btn {
 
 .share-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .share-copied {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
+}
+
+.share-error {
+  font-size: var(--text-xs);
+  color: var(--error-text);
 }
 
 /* ─── Template Watch + Watch Search ───────────────────────────────── */
@@ -2417,7 +2586,7 @@ a.header-btn {
   content: "✓";
   position: absolute;
   left: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-bold);
 }
 
@@ -2519,7 +2688,7 @@ a.header-btn {
 }
 
 .about-section a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2588,7 +2757,7 @@ a.header-btn {
 }
 
 .legal-section a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2739,7 +2908,7 @@ a.header-btn {
   content: "✓";
   position: absolute;
   left: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pricing-cta-note {
@@ -2805,10 +2974,12 @@ a.header-btn {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--space-1);
-  height: 18px;
+  min-height: 18px;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--bg);
+  /* Text on the accent fill keeps contrast in both themes (--bg is dark
+     in dark mode, on a dark green). */
+  color: var(--text-on-accent);
   font-size: 0.65rem;
   font-weight: var(--weight-bold);
   letter-spacing: 0.05em;
@@ -2820,15 +2991,13 @@ a.header-btn {
 /* --- Watch limit indicator inside WatchPanel --- */
 
 .watch-limit-indicator {
-  font-size: var(--text-xs);
-  color: var(--text);
-  opacity: 0.7;
-  margin-left: var(--space-2);
+  margin: var(--space-2) 1.25rem 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .watch-limit-indicator.at-limit {
   color: var(--warning-text);
-  opacity: 1;
   font-weight: var(--weight-medium);
 }
 
@@ -2948,4 +3117,328 @@ a.header-btn {
 .analytics-optout-status {
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+
+/* ─── iOS app shell (FEAT-17) ──────────────────────────────────────────
+   App adds .native-app to <html> in the Capacitor build only: a tab bar
+   instead of the header menu and footer, and a back row on secondary pages. */
+
+.native-app {
+  --tabbar-h: 49px;
+  scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+}
+
+.native-app .app {
+  padding-bottom: calc(var(--tabbar-h) + max(var(--space-5), env(safe-area-inset-bottom)));
+}
+
+/* TabBar hides itself while a text field has focus (the keyboard is up), and
+   sets this so everything offset by the bar drops with it (FEAT-34). */
+.native-app.tabbar-hidden {
+  --tabbar-h: 0px;
+}
+
+/* The map fills what's between the header and the tab bar: the window less
+   the header and .app's own top and bottom padding (FEAT-34). */
+.native-app .map-container {
+  height: calc(100dvh - var(--header-h, 0px) - var(--space-5) - var(--tabbar-h) - max(var(--space-5), env(safe-area-inset-bottom)));
+  min-height: 15rem;
+}
+
+.native-app .map-summary-bar + .map-container {
+  height: calc(100dvh - var(--header-h, 0px) - var(--space-5) - var(--tabbar-h) - max(var(--space-5), env(safe-area-inset-bottom)) - 40px);
+}
+
+/* Full-screen panels (watchlist, sign-in, upgrade) clear the status bar and
+   home indicator: the WebView draws edge to edge (capacitor.config.ts). */
+.native-app .watch-panel {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.native-app .watch-panel-header {
+  padding-top: calc(var(--space-4) + env(safe-area-inset-top));
+}
+
+/* Sticky bottom bars sit above the tab bar, not behind it. */
+.native-app .chat-input-form {
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+}
+
+/* The results' sticky Map pill would otherwise sit behind the bar. */
+.native-app .rv2-sheet-launch-wrap {
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--space-2));
+}
+
+/* App moves focus to each new page's h1 for VoiceOver; that's not a
+   keyboard focus, so no ring. */
+.native-app main h1[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-tabbar);
+  display: flex;
+  background: var(--bg);
+  border-top: 1px solid var(--border-light);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.tab-bar[hidden] {
+  display: none;
+}
+
+.tab-bar-item {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--tabbar-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--tabbar-label-size);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--transition-fast);
+}
+
+.tab-bar-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tabbar-pill-w);
+  height: var(--tabbar-pill-h);
+  border-radius: var(--radius-pill);
+  transition: background var(--transition-fast);
+}
+
+.tab-bar-icon .icon {
+  width: var(--tabbar-icon-size);
+  height: var(--tabbar-icon-size);
+}
+
+/* More than color: a filled pill behind the icon and a heavier label. */
+.tab-bar-item.is-current {
+  color: var(--accent-text);
+  font-weight: var(--weight-bold);
+}
+
+.tab-bar-item.is-current .tab-bar-icon {
+  background: var(--chip-bg);
+}
+
+.tab-bar-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.native-back-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 44px;
+}
+
+.native-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: var(--text-base);
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.native-back:active {
+  opacity: 0.6;
+}
+
+.native-back .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.native-title {
+  font-weight: var(--weight-semi);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ─── Account tab ───────────────────────────────────────────────────── */
+
+.account-page {
+  max-width: var(--max-w-modal);
+  margin: 0 auto;
+}
+
+.account-page h1 {
+  font-size: var(--text-xl);
+  margin-bottom: var(--space-4);
+}
+
+.account-page h1:focus,
+.watchlist-page h1:focus {
+  outline: none;
+}
+
+.watchlist-page h1 {
+  margin: 0 1.25rem;
+  font-size: var(--text-xl);
+}
+
+.account-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.account-profile span,
+.account-note,
+.account-version {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.account-note {
+  margin-bottom: var(--space-4);
+}
+
+.account-group-title {
+  margin: var(--space-5) 0 var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.account-group {
+  margin-bottom: var(--space-4);
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-light);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.account-row:last-child {
+  border-bottom: 0;
+}
+
+.account-row:active:not(.account-row--static, .account-row--form) {
+  background: var(--bg-hover);
+}
+
+.account-row:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.account-row--static,
+.account-row--form {
+  cursor: default;
+}
+
+.account-row--form {
+  display: block;
+}
+
+.account-row--primary {
+  color: var(--accent-text);
+  font-weight: var(--weight-semi);
+}
+
+.account-row.danger {
+  color: var(--error-text);
+}
+
+.account-row-detail {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Analytics switch (item 14). The input stays in the row so VoiceOver
+   reads it as one switch with the row's label. */
+.account-row.prefs-toggle {
+  cursor: pointer;
+}
+
+.account-row.prefs-toggle > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The app's one-time analytics question: two answers of equal size. */
+.consent-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.consent-actions .rv2-watch-secondary {
+  align-self: stretch;
+}
+
+/* Appearance: a checkmark list of radios (FEAT-34). */
+.account-choice {
+  cursor: pointer;
+}
+
+.account-choice .account-row-detail {
+  margin-left: var(--space-2);
+}
+
+.account-choice-check {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.account-choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.account-version {
+  margin-top: var(--space-5);
+  text-align: center;
 }

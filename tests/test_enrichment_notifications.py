@@ -21,7 +21,7 @@ def llm_reply(monkeypatch):
             response = MagicMock()
             response.content = [MagicMock(text=text)]
             client.messages.create = AsyncMock(return_value=response)
-        monkeypatch.setattr("pnw_campsites.posthog_client.get_anthropic_client", lambda api_key: client)
+        monkeypatch.setattr("pnw_campsites.posthog_client.get_anthropic_client", lambda api_key, track=True: client)
         return client
 
     return _install
@@ -105,3 +105,22 @@ class TestEnrichNotification:
 
         assert "(+6 more)" in _prompt(client)
         assert message == "Many dates open"
+
+
+class TestTracking:
+    """Item 53: a declined user's alert text is written without a PostHog trace."""
+
+    async def test_track_flag_reaches_the_client(self, monkeypatch):
+        seen = {}
+        response = MagicMock()
+        response.content = [MagicMock(text='{"message": "ok"}')]
+        client = AsyncMock()
+        client.messages.create = AsyncMock(return_value=response)
+
+        def factory(api_key, track=True):
+            seen["track"] = track
+            return client
+
+        monkeypatch.setattr("pnw_campsites.posthog_client.get_anthropic_client", factory)
+        await enrich_notification("Camp", 1, ["2026-06-10"], api_key="k", track=False)
+        assert seen["track"] is False

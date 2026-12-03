@@ -9,6 +9,7 @@ import type { SearchParams } from "../api";
 import L from "../leaflet-setup";
 import "leaflet.markercluster";
 import "./MapView.css";
+import { useDataTheme } from "../hooks/useDataTheme";
 
 // Inline type augmentation for leaflet.markercluster
 declare module "leaflet" {
@@ -75,7 +76,11 @@ export default function MapView() {
   const { filteredResults, loading, searchParams, searchDates } = useSearchContext();
   const location = useLocation();
   const focusId = new URLSearchParams(location.search).get("focus");
-  const pinColors = useMemo(() => getPinColors(), []);
+  // Re-read when the theme changes, or pins keep the old theme's colours
+  // (item 54). The markers effect below rebuilds on a new object.
+  const theme = useDataTheme();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pinColors = useMemo(() => getPinColors(), [theme]);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const clusterRef = useRef<L.MarkerClusterGroup | null>(null);
@@ -148,7 +153,22 @@ export default function MapView() {
       );
       map.fitBounds(bounds, { padding: [40, 40] });
     }
-  }, [filteredResults, focusId, pinColors]);
+    // pinColors is read here but not a dependency: a theme change restyles
+    // the markers below instead of rebuilding them, which would refit the
+    // map and close an open popup (item 54).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredResults, focusId]);
+
+  useEffect(() => {
+    const byId = new Map(filteredResults.map((r) => [String(r.facility_id), r]));
+    for (const [id, marker] of markerMap.current) {
+      const r = byId.get(id);
+      const color = (r && pinColors[r.booking_system]) || pinColors.recgov;
+      marker.setStyle({ color, fillColor: color });
+    }
+    // Only on a theme change; new results are styled as they're built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinColors]);
 
   // Focus on a specific campground when ?focus=ID is in the URL
   // Uses location as dep so re-navigating to the same ID still triggers

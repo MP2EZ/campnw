@@ -22,10 +22,12 @@ async def enrich_notification(
     site_count: int,
     dates: list[str],
     api_key: str | None = None,
+    track: bool = True,
 ) -> str:
     """Generate a contextual notification message.
 
-    Falls back to simple message on any failure.
+    Falls back to simple message on any failure. `track` is False when the
+    watch owner declined analytics: no PostHog trace (item 53).
     """
     api_key = api_key or os.getenv("ANTHROPIC_API_KEY", "")
     if not api_key:
@@ -56,7 +58,7 @@ async def enrich_notification(
     try:
         from pnw_campsites.posthog_client import HAIKU_MODEL, get_anthropic_client
 
-        client = get_anthropic_client(api_key)
+        client = get_anthropic_client(api_key, track=track)
         response = await client.messages.create(
             model=HAIKU_MODEL,
             max_tokens=200,

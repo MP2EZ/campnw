@@ -283,7 +283,7 @@ describe('API: Watches', () => {
   })
 
   test('deleteWatch calls correct URL with DELETE method', async () => {
-    mockFetch.mockResolvedValueOnce({ ok: true })
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) })
 
     await deleteWatch(1)
 
@@ -296,7 +296,7 @@ describe('API: Watches', () => {
   test('toggleWatch calls PATCH method and returns enabled status', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({ enabled: false }),
+      json: async () => ({ ok: true, enabled: false }),
     })
 
     const result = await toggleWatch(1)
@@ -306,6 +306,23 @@ describe('API: Watches', () => {
     expect(url).toContain('/api/watches/1/toggle')
     expect(opts.method).toBe('PATCH')
     expect(opts.credentials).toBe('include')
+  })
+
+  // The server answers a miss with HTTP 200 {"ok": false} (routes/watches.py
+  // delete_watch / toggle_watch): that is a failure, not a delete or a pause.
+  test('deleteWatch throws when the server says ok: false', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: false, error: 'Not found' }) })
+    await expect(deleteWatch(999)).rejects.toThrow('Not found')
+  })
+
+  test('deleteWatch throws on a non-ok response', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) })
+    await expect(deleteWatch(1)).rejects.toThrow('Failed to delete watch: 500')
+  })
+
+  test('toggleWatch throws when the server says ok: false', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: false, error: 'Not found' }) })
+    await expect(toggleWatch(999)).rejects.toThrow('Not found')
   })
 
   test('toggleWatch throws on non-ok response', async () => {
@@ -350,12 +367,20 @@ describe('API: Auth', () => {
     expect(result).toBeNull()
   })
 
-  test('getMe returns null on non-ok response (other than 401)', async () => {
+  // Item 19: a deploy's 5xx or a 429 isn't a sign-out.
+  test('getMe throws on a server error instead of reporting signed out', async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 500 })
+    await expect(getMe()).rejects.toThrow('Request failed: 500')
+  })
 
-    const result = await getMe()
+  test('getMe returns null when signed out (401)', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 })
+    expect(await getMe()).toBeNull()
+  })
 
-    expect(result).toBeNull()
+  test.each([403, 404, 429])('getMe throws on %i, not a sign-out', async (status) => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status })
+    await expect(getMe()).rejects.toThrow()
   })
 
   test('updateProfile sends PATCH request with updates', async () => {

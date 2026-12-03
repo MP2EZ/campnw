@@ -124,6 +124,7 @@ async def parse_natural_query(
     api_key: str,
     today: date | None = None,
     posthog_distinct_id: str | None = None,
+    track: bool = True,
 ) -> dict:
     """Parse a natural language query into structured search params.
 
@@ -133,7 +134,7 @@ async def parse_natural_query(
     from pnw_campsites.posthog_client import HAIKU_MODEL, get_anthropic_client
 
     today = today or date.today()
-    client = get_anthropic_client(api_key)
+    client = get_anthropic_client(api_key, track=track)
 
     try:
         response = await client.messages.create(

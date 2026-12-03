@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from pnw_campsites import billing
+from pnw_campsites.posthog_client import analytics_distinct_id, llm_tracking_allowed
 from pnw_campsites.routes.deps import (
     check_ip_quota,
     get_client_ip,
@@ -167,7 +168,7 @@ async def plan_chat_stream(body: PlanChatRequest, request: Request, response: Re
     conversation_id = _check_planner_session_limit(body, request, response)
 
     user_id = get_current_user(request)
-    ph_distinct_id = str(user_id) if user_id else None
+    ph_distinct_id = analytics_distinct_id(user_id)
     msgs = [
         m.model_dump()
         for m in _trim_history(body.messages, _HISTORY_CHAR_BUDGET)
@@ -177,6 +178,7 @@ async def plan_chat_stream(body: PlanChatRequest, request: Request, response: Re
         async for event_json in chat_stream(
             msgs, engine, registry, api_key,
             posthog_distinct_id=ph_distinct_id,
+            track=llm_tracking_allowed(user_id),
         ):
             yield f"data: {event_json}\n\n"
         yield "data: [DONE]\n\n"

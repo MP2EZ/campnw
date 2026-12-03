@@ -189,7 +189,7 @@
   padding: 0 var(--space-2);
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-bold);
 }
 
@@ -224,7 +224,9 @@
 
 .sb-dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): 1rem date fields on touch screens (item 20) must not
+     push the grid wider than a narrow phone. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -277,6 +279,9 @@
   max-width: 880px;
   margin-bottom: var(--space-4);
   display: flex;
+  /* With Larger Text the field takes its own line instead of shrinking to
+     nothing (item 21). */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding-left: var(--space-4);
@@ -288,7 +293,7 @@
   white-space: nowrap;
 }
 .sb-ask-input {
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
   min-width: 0;
   min-height: 44px;
   padding: 0 var(--space-4);

@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "./lib/supabase";
+import { ApiError } from "./lib/network";
 
 // Native (Capacitor) builds load from capacitor://localhost, so relative
 // URLs would resolve against the local bundle. Point them at production.
@@ -31,8 +32,10 @@ export interface PostHogInstance {
   captureException(error: unknown, props?: Record<string, unknown>): void;
   get_distinct_id(): string;
   opt_out_capturing?(): void;
-  opt_in_capturing?(): void;
+  opt_in_capturing?(options?: { captureEventName?: string | false | null }): void;
   has_opted_out_capturing?(): boolean;
+  /** Not on the web snippet's stub: undefined until the library loads. */
+  get_explicit_consent_status?(): "granted" | "denied" | "pending";
   /** Undefined until flags load (always, on the snippet's stub). */
   isFeatureEnabled?(key: string): boolean | undefined;
   /** Runs when flags load or reload; returns an unsubscribe on the real SDK. */
@@ -92,7 +95,8 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await authFetch(url, init);
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));
-    throw new Error(
+    throw new ApiError(
+      resp.status,
       (body as { detail?: string }).detail || `Request failed: ${resp.status}`,
     );
   }
@@ -407,7 +411,16 @@ export async function searchCampsitesStream(
 
   try {
     const resp = await authFetch(`${API_BASE}/api/search/stream?${query}`, { signal });
-    if (!resp.ok) throw new Error(`Search failed: ${resp.status}`);
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new ApiError(
+        resp.status,
+        (body as { detail?: string }).detail ||
+          (resp.status >= 500
+            ? "Search is having trouble right now. Try again in a minute."
+            : "Couldn't run that search."),
+      );
+    }
 
     const reader = resp.body?.getReader();
     if (!reader) throw new Error("No response body");
@@ -555,11 +568,21 @@ export interface TripData {
 export async function createShareLink(
   params: { watch_id?: number; trip_id?: number },
 ): Promise<{ uuid: string; expires_at: string }> {
-  const resp = await authFetch(`${API_BASE}/api/shares`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
+  let resp: Response;
+  try {
+    resp = await authFetch(`${API_BASE}/api/shares`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    // The WebView's own text for this is "Load failed".
+    throw new Error("Couldn't reach Campable. Check your connection and try again.");
+  }
+  // Without this a 401 or 5xx came back as { uuid: undefined } and the
+  // button copied /shared/undefined (item 18).
+  if (resp.status === 401) throw new Error("Sign in again to share.");
+  if (!resp.ok) throw new Error("Couldn't create a share link.");
   return resp.json();
 }
 
@@ -656,6 +679,8 @@ export interface UserData {
   recommendations_enabled: boolean;
   preferred_tags: string[];
   onboarding_complete: boolean;
+  /** "" until a choice is recorded (item 14). */
+  analytics_consent: "" | "granted" | "denied" | "pending";
 }
 
 export interface Recommendation {
@@ -668,9 +693,13 @@ export interface Recommendation {
   reason: string;
 }
 
+/** null when signed out (401, the only status /me uses for it). Anything
+ * else throws, so a deploy's 5xx, a 429, a proxy's 403 or a dropped
+ * connection doesn't read as a sign-out (item 19). */
 export async function getMe(): Promise<UserData | null> {
   const resp = await authFetch(`${API_BASE}/api/auth/me`);
-  if (!resp.ok) return null;
+  if (resp.status === 401) return null;
+  if (!resp.ok) throw new ApiError(resp.status, `Request failed: ${resp.status}`);
   const data = await resp.json();
   return data.user;
 }
@@ -804,10 +833,20 @@ export async function createWatch(
   return resp.json();
 }
 
+/** The watch routes answer a miss (gone, or not yours) with HTTP 200
+ * {"ok": false}: a failure, never a delete or a pause. */
+async function watchResult<T extends object>(resp: Response, what: string): Promise<T> {
+  if (!resp.ok) throw new Error(`Failed to ${what}: ${resp.status}`);
+  const body = (await resp.json()) as { ok?: boolean; error?: string } & T;
+  if (body.ok === false) throw new Error(body.error || `Failed to ${what}`);
+  return body;
+}
+
 export async function deleteWatch(watchId: number): Promise<void> {
-  await authFetch(`${API_BASE}/api/watches/${watchId}`, {
+  const resp = await authFetch(`${API_BASE}/api/watches/${watchId}`, {
     method: "DELETE",
   });
+  await watchResult(resp, "delete watch");
 }
 
 export async function toggleWatch(
@@ -816,8 +855,8 @@ export async function toggleWatch(
   const resp = await authFetch(`${API_BASE}/api/watches/${watchId}/toggle`, {
     method: "PATCH",
   });
-  if (!resp.ok) throw new Error(`Failed to toggle watch: ${resp.status}`);
-  return resp.json();
+  const { enabled } = await watchResult<{ enabled: boolean }>(resp, "toggle watch");
+  return { enabled };
 }
 
 // ---------------------------------------------------------------------------

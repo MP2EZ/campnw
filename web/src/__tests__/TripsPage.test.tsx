@@ -128,3 +128,26 @@ describe("TripsPage signed out", () => {
     }
   });
 });
+
+describe("TripsPage offline (item 19)", () => {
+  test("a failed load says so, not \"No trips yet\", and Try again reloads", async () => {
+    mockGetTrips.mockRejectedValueOnce(new TypeError("Load failed"));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no connection/i);
+    expect(screen.queryByText(/no trips yet/i)).not.toBeInTheDocument();
+
+    mockGetTrips.mockResolvedValueOnce([TRIP]);
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    expect(await screen.findByText("Rainier Weekend")).toBeInTheDocument();
+  });
+
+  test("loads again by itself when the connection returns", async () => {
+    mockGetTrips.mockRejectedValueOnce(new TypeError("Load failed"));
+    renderPage();
+    await screen.findByRole("alert");
+    mockGetTrips.mockResolvedValueOnce([TRIP]);
+    window.dispatchEvent(new Event("online"));
+    expect(await screen.findByText("Rainier Weekend")).toBeInTheDocument();
+  });
+});
+

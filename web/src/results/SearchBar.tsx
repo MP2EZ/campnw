@@ -5,6 +5,7 @@ import type { SearchMode } from "../hooks/useSearch";
 import { useSearchContext } from "../contexts/SearchContext";
 import { IconSearch } from "../icons";
 import { todayIso } from "../lib/dates";
+import { markPersonalText } from "../lib/replayPrivacy";
 import {
   barToParams, compactLabel, DEFAULT_BAR, driveLabel, EDIT_DATES_EVENT, paramsToBar, whenLabel, whereLabel, whoLabel,
   type BarState,
@@ -171,10 +172,15 @@ export default function SearchBar({ onSearch, userDefaults }: Props) {
   const { searchParams } = useSearchContext();
   const today = todayIso();
   const fromSearch = useCallback(
-    (p: SearchParams | null): BarState => p ? paramsToBar(p, today) : {
-      ...DEFAULT_BAR,
-      from: userDefaults?.from || DEFAULT_BAR.from,
-      nights: userDefaults?.nights || DEFAULT_BAR.nights,
+    (p: SearchParams | null): BarState => {
+      if (p) return paramsToBar(p, today);
+      // A profile's drive-from can be free text; the bar renders it.
+      markPersonalText(userDefaults?.from);
+      return {
+        ...DEFAULT_BAR,
+        from: userDefaults?.from || DEFAULT_BAR.from,
+        nights: userDefaults?.nights || DEFAULT_BAR.nights,
+      };
     },
     [today, userDefaults?.from, userDefaults?.nights],
   );

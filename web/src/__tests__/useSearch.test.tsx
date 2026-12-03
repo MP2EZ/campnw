@@ -14,6 +14,10 @@ let capturedOnCoverage: ((matched: number, checked: number) => void) | null = nu
 let capturedSignal: AbortSignal | null = null;
 let capturedOnUnavailable: ((r: CampgroundResult) => void) | null = null;
 let capturedOnTiming: ((t: unknown) => void) | null = null;
+let capturedOnParsed: ((p: Record<string, unknown>) => void) | null = null;
+
+const shell = vi.hoisted(() => ({ native: false }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => shell.native } }));
 
 vi.mock("../api", () => ({
   searchCampsitesStream: vi.fn(
@@ -32,6 +36,7 @@ vi.mock("../api", () => ({
       // 5 onWarnings, 6 onCoverage, 7 onNotReleased
       capturedOnDiagnosis = (rest[0] as ((e: unknown) => void)) ?? null;
       capturedSignal = (rest[1] as AbortSignal) ?? null;
+      capturedOnParsed = (rest[2] as ((p: Record<string, unknown>) => void)) ?? null;
       capturedOnWarnings = (rest[5] as ((w: unknown[]) => void)) ?? null;
       capturedOnCoverage =
         (rest[6] as ((matched: number, checked: number) => void)) ?? null;
@@ -75,6 +80,7 @@ const MOCK_OR_RESULT: CampgroundResult = {
 } as any;
 
 beforeEach(() => {
+  shell.native = false;
   window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
   capturedOnResult = null;
@@ -151,6 +157,51 @@ describe("useSearch", () => {
 
     expect(result.current.error).toBe("Network timeout");
     expect(result.current.loading).toBe(false);
+  });
+
+  describe("offline (item 19)", () => {
+    const failOffline = async (result: { current: ReturnType<typeof useSearch> }) => {
+      await act(async () => {
+        result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30" }, "find");
+      });
+      act(() => capturedOnError?.(new TypeError("Load failed")));
+    };
+
+    test("says No connection, not the WebView's text", async () => {
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      expect(result.current.error).toMatch(/no connection/i);
+    });
+
+    test("reruns the failed search when the connection returns", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).toHaveBeenCalledTimes(1);
+    });
+
+    test("not from another page", async () => {
+      window.history.replaceState(null, "", "/trips");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).not.toHaveBeenCalled();
+      window.history.replaceState(null, "", "/");
+    });
+
+    test("not after the search was cleared", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      act(() => result.current.resetSearch());
+      expect(result.current.error).toBeNull();
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).not.toHaveBeenCalled();
+    });
   });
 
   test("a superseded search's end or error doesn't settle the new one", async () => {
@@ -662,5 +713,71 @@ describe("useSearch live announcement", () => {
     act(() => { capturedOnResult!(MOCK_RESULT); });
     act(() => { capturedOnDone!(); });
     expect(result.current.liveAnnouncement).toBe(first);
+  });
+});
+
+describe("useSearch history entries", () => {
+  const run = async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30" }, "find");
+    });
+  };
+
+  test("on the web a search adds a history entry, so Back undoes it", async () => {
+    const before = window.history.length;
+    await run();
+    expect(window.history.length).toBe(before + 1);
+    expect(window.location.search).toContain("start_date=2026-06-01");
+  });
+
+  test("in the iOS app a search replaces the entry: swipe-back leaves the page, not the search", async () => {
+    shell.native = true;
+    const before = window.history.length;
+    await run();
+    expect(window.history.length).toBe(before);
+    expect(window.location.search).toContain("start_date=2026-06-01");
+  });
+});
+
+// MAINT-40: a typed origin becomes page text, so the replay recorder must know
+// it before anything renders it.
+describe("typed origins reach the replay mask", () => {
+  beforeEach(() => {
+    delete window.__campablePersonalText;
+    window.history.replaceState(null, "", "/");
+  });
+
+  test("a search with a typed origin marks it", async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch(
+        { start_date: "2027-06-01", end_date: "2027-06-03", from_location: "123 Main St" }, "find");
+    });
+    expect(window.__campablePersonalText).toContain("123 Main St");
+  });
+
+  test("an origin the question parser finds is marked", async () => {
+    const { result } = renderHook(() => useSearch(null));
+    await act(async () => {
+      result.current.handleSearch({ q: "camping near 98 elm ave" }, "find");
+    });
+    act(() => {
+      capturedOnParsed?.({ start_date: "2027-06-01", end_date: "2027-06-03", from_location: "98 elm ave" });
+    });
+    expect(window.__campablePersonalText).toContain("98 elm ave");
+  });
+
+  test("an origin in a shared link is marked before the first render", () => {
+    window.history.replaceState(null, "", "/?start_date=2027-06-01&end_date=2027-06-03&from_location=12%20Oak%20Rd");
+    // Read during the first render itself: marking in an effect would be too
+    // late, after the recorder has serialized the DOM.
+    let seenAtRender: string[] | undefined;
+    renderHook(() => {
+      const s = useSearch(null);
+      seenAtRender ??= [...(window.__campablePersonalText ?? [])];
+      return s;
+    });
+    expect(seenAtRender).toContain("12 Oak Rd");
   });
 });

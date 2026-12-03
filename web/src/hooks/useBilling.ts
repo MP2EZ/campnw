@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -21,10 +22,14 @@ import {
 } from "../api";
 import { pollUntilChanged } from "../lib/pollUntilChanged";
 import { useAuth } from "./useAuth";
+import { getConsent } from "../lib/analyticsConsent";
+import { onReconnect } from "../lib/network";
 
 interface BillingContextValue {
   status: BillingStatus | null;
   loading: boolean;
+  /** The last load failed; `status` may be stale or null (item 19). */
+  failed: boolean;
   isPro: boolean;
   /** null means unlimited (Pro); a number is the free-tier cap. */
   watchLimit: number | null;
@@ -55,21 +60,18 @@ function stripBillingParam(params: URLSearchParams) {
   );
 }
 
-const FREE_FALLBACK: BillingStatus = {
-  subscription_status: "free",
-  subscription_expires_at: "",
-  has_stripe_customer: false,
-  is_pro: false,
-  watch_limit: 3,
-  planner_session_limit: 3,
-  configured: false,
-};
-
 export function BillingProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id;
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  // Whose status `status` is: a failed load after a sign-out or account
+  // switch must not leave the previous account's plan on screen.
+  const statusForRef = useRef<number | undefined | null>(null);
+  const userIdRef = useRef(userId);
+  // Declared before the load effect below, so it runs first.
+  useEffect(() => { userIdRef.current = userId; }, [userId]);
 
   const apply = useCallback((s: BillingStatus) => {
     setStatus(s);
@@ -82,13 +84,21 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const load = useCallback(async (): Promise<BillingStatus | null> => {
+    const forUser = userIdRef.current;
     try {
       const s = await getBillingStatus();
+      if (forUser !== userIdRef.current) return null;
+      statusForRef.current = forUser;
       apply(s);
+      setFailed(false);
       return s;
     } catch {
-      // Endpoint unreachable — render as if free-tier so UI doesn't break.
-      setStatus(FREE_FALLBACK);
+      // Unreachable or failing: keep what we last knew. Falling back to Free
+      // showed a paying user "7 of 3 watches · Upgrade to Pro" (item 19).
+      // Loaded again when the connection returns.
+      if (forUser !== userIdRef.current) return null;
+      if (statusForRef.current !== forUser) setStatus(null);
+      setFailed(true);
       return null;
     } finally {
       setLoading(false);
@@ -98,6 +108,11 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     await load();
   }, [load]);
+
+  useEffect(() => {
+    if (!failed) return;
+    return onReconnect(() => void load());
+  }, [failed, load]);
 
   // Initial fetch and re-fetch on auth state change (login/logout flips
   // the relevant subscription_status on the user record).
@@ -149,15 +164,15 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     // The native app sells nothing in-app (no StoreKit IAP). Send users to the web pricing page in the system browser to upgrade as a
     // web session. No backend checkout call from native.
     if (Capacitor.isNativePlatform()) {
-      // SFSafariViewController has its own cookie jar, so PostHog mints a
-      // fresh anonymous id over there and the upgrade reads as web-direct.
-      // Pass the distinct id through so the web session can stitch back.
-      const distinctId = getPosthog()?.get_distinct_id?.() ?? "";
-      track("native_upgrade_handoff", { platform: "ios", has_distinct_id: distinctId ? 1 : 0 });
+      // The browser sheet has its own cookie jar and no link to the app's
+      // PostHog id, so it only carries the person's answer: off for no or
+      // not yet, on to clear an earlier off (item 53; posthog-init.js).
+      const allowed = getConsent() === "granted";
+      track("native_upgrade_handoff", { platform: "ios" });
       const url = new URL("https://campable.co/pricing");
       url.searchParams.set("utm_source", "ios_app");
       url.searchParams.set("utm_medium", "native_handoff");
-      if (distinctId) url.searchParams.set("ph_distinct_id", distinctId);
+      url.searchParams.set("analytics", allowed ? "on" : "off");
       await Browser.open({ url: url.toString() });
       return;
     }
@@ -192,8 +207,10 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const value: BillingContextValue = {
     status,
     loading,
+    failed,
     isPro: status?.is_pro ?? false,
-    watchLimit: status ? status.watch_limit : 3,
+    // Unknown after a failed load: no "N of 3" a Pro user doesn't have.
+    watchLimit: status ? status.watch_limit : failed ? null : 3,
     refresh,
     startCheckout: handleStartCheckout,
     openPortal: handleOpenPortal,

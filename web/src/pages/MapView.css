@@ -8,11 +8,13 @@
 .map-container {
   width: 100%;
   height: calc(100vh - 64px);
+  height: calc(100svh - 64px);
   min-height: 400px;
 }
 
 .map-summary-bar + .map-container {
   height: calc(100vh - 64px - 40px);
+  height: calc(100svh - 64px - 40px);
 }
 
 /* ─── Summary Bar ──────────────────────────────────────────────────── */
@@ -26,7 +28,8 @@
   background: var(--bg-card);
   border-bottom: 1px solid var(--border);
   font-size: var(--text-sm);
-  height: 40px;
+  /* Grows with Larger Text instead of clipping (item 21). */
+  min-height: 40px;
   box-sizing: border-box;
 }
 
@@ -38,7 +41,7 @@
 }
 
 .map-summary-edit {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   font-weight: var(--weight-medium);
   white-space: nowrap;
@@ -90,7 +93,7 @@
 }
 
 .map-popup a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   font-weight: var(--weight-medium);
 }
@@ -139,6 +142,7 @@
   align-items: center;
   justify-content: center;
   min-height: calc(100vh - 64px);
+  min-height: calc(100svh - 64px);
   gap: var(--space-3);
   text-align: center;
   color: var(--text);
@@ -164,7 +168,7 @@
 .map-list-alt summary {
   cursor: pointer;
   font-weight: var(--weight-medium);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: var(--space-2) 0;
 }
 
@@ -188,7 +192,7 @@
 }
 
 .map-list-alt a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 

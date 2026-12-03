@@ -9,6 +9,7 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from pnw_campsites.posthog_client import analytics_distinct_id, llm_tracking_allowed
 from pnw_campsites.routes.deps import (
     get_current_user,
     get_registry,
@@ -36,6 +37,7 @@ async def _enhance_rec_reasons(
     results: list[dict],
     affinities: dict,
     posthog_distinct_id: str | None = None,
+    track: bool = True,
 ) -> list[str] | None:
     """Generate personalized recommendation reasons via Haiku batch call."""
     api_key = os.getenv("ANTHROPIC_API_KEY", "")
@@ -44,7 +46,7 @@ async def _enhance_rec_reasons(
 
     from pnw_campsites.posthog_client import HAIKU_MODEL, get_anthropic_client
 
-    client = get_anthropic_client(api_key)
+    client = get_anthropic_client(api_key, track=track)
 
     top_tags = sorted(
         affinities["tags"].items(), key=lambda x: -x[1],
@@ -174,7 +176,8 @@ async def recommendations(request: Request):
     if results and len(affinities["tags"]) >= 3:
         try:
             enhanced = await _enhance_rec_reasons(
-                results, affinities, posthog_distinct_id=str(user_id),
+                results, affinities, posthog_distinct_id=analytics_distinct_id(user_id),
+                track=llm_tracking_allowed(user_id),
             )
             if enhanced:
                 for r, reason in zip(results, enhanced, strict=False):

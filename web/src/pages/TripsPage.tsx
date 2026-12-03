@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { getTrips, createTrip, deleteTrip, track } from "../api";
 import type { TripData } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { requestSignIn } from "../lib/signIn";
+import { friendlyError, onReconnect } from "../lib/network";
 
 function formatDate(iso: string): string {
   if (!iso) return "";
@@ -26,10 +27,26 @@ export default function TripsPage() {
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // A failed load says so instead of "No trips yet" (item 19).
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    getTrips()
+      .then((t) => { setTrips(t); setLoadError(null); })
+      .catch((e) => setLoadError(friendlyError(e, "Couldn't load your trips.")))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Keyed on the id: the user object changes on every token refresh.
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
-    getTrips().then(setTrips).finally(() => setLoading(false));
-  }, [user]);
+    if (!userId) return;
+    load();
+  }, [userId, load]);
+
+  useEffect(() => {
+    if (!userId || !loadError) return;
+    return onReconnect(load);
+  }, [userId, loadError, load]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
@@ -103,9 +120,17 @@ export default function TripsPage() {
         </button>
       </div>
 
+      {/* A failed reload keeps the list it already has (item 19). */}
+      {loadError && !loading && (
+        <div className="error-banner" role="alert">
+          {loadError}{" "}
+          <button type="button" className="error-banner-retry" onClick={load}>Try again</button>
+        </div>
+      )}
+
       {loading ? (
         <p className="trips-loading">Loading trips...</p>
-      ) : trips.length === 0 ? (
+      ) : loadError && trips.length === 0 ? null : trips.length === 0 ? (
         <p className="trips-empty">
           No trips yet. Create one above, or save campgrounds from search results.
         </p>
