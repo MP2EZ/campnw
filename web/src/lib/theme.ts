@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+import { Preferences } from "@capacitor/preferences";
 /** The app's appearance choice (FEAT-34): System follows the device. */
 export type ThemePref = "system" | "light" | "dark";
 
@@ -19,6 +21,11 @@ export function saveThemePref(pref: ThemePref): void {
     localStorage.setItem(KEY, pref);
   } catch {
     // Private mode: the choice lasts this session.
+  }
+  // The iOS shell reads this at launch, before the page exists, to pick
+  // its background (SceneDelegate.swift, item 54).
+  if (Capacitor.isNativePlatform()) {
+    void Preferences.set({ key: KEY, value: pref }).catch(() => {});
   }
 }
 
@@ -55,8 +62,13 @@ export function toggledPref(pref: ThemePref, osDark: boolean): ThemePref {
  * so a dark-mode device never flashes the light page (item 21). */
 export function applyInitialTheme(): void {
   const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const dark = isDark(loadThemePref(osDark), osDark);
+  const pref = loadThemePref(osDark);
+  const dark = isDark(pref, osDark);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  // Keep the shell's copy current for a choice made before it existed.
+  if (Capacitor.isNativePlatform()) {
+    void Preferences.set({ key: KEY, value: pref }).catch(() => {});
+  }
 }
 
 /** "smooth", unless the person asked iOS (or the OS) to reduce motion. */
