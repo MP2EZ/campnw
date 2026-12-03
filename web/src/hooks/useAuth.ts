@@ -6,6 +6,8 @@ import { supabase } from "../lib/supabase";
 import { unregisterPushDevice } from "./usePushNotifications";
 import { getMe, updateProfile, track, getPosthog, type UserData } from "../api";
 import {
+  clearUnsyncedConsent,
+  markConsentSaved,
   onConsentChange,
   reconcileConsent,
   resetAnalyticsKeepingConsent,
@@ -45,22 +47,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const initializedRef = useRef(false);
 
+  const userRef = useRef<UserData | null>(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+
   // Must use the snippet-initialized instance (see getPosthog in api.ts) —
   // identify() on the npm module singleton is a silent no-op, which left every
   // event anonymous and un-stitched.
   const identifyUser = useCallback((u: UserData) => {
+    const ph = getPosthog();
+    // Not while opted out: identify() still sends the id with the flags
+    // request (item 14). Saying yes later identifies then.
+    if (!ph || ph.has_opted_out_capturing?.() !== false) return;
     // The id only: no name or email reaches PostHog.
-    getPosthog()?.identify(String(u.id));
+    ph.identify(String(u.id));
   }, []);
 
   // The account keeps the analytics choice so the server can honour it
-  // (item 14). Best effort: a failed save leaves the device's choice in
-  // force and is retried on the next sign-in.
+  // (item 14). Best effort: a failed save stays marked unsaved on this
+  // device and is sent again on the next profile load.
   const saveConsent = useCallback(async (consent: "granted" | "denied") => {
+    const forUser = userRef.current?.id;
     try {
-      setUser(await updateProfile({ analytics_consent: consent }));
+      const u = await updateProfile({ analytics_consent: consent });
+      markConsentSaved(consent);
+      // Signed out (or switched account) while the save was in flight.
+      if (userRef.current?.id === forUser) setUser(u);
     } catch {
-      // Offline or signed out meanwhile.
+      // Offline, or the server failed.
     }
   }, []);
 
@@ -85,9 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [identifyUser, syncConsent]);
 
   // A choice made on this device goes to the account. Saying yes after
-  // signing in also identifies now: identify() while opted out sent nothing.
-  const userRef = useRef<UserData | null>(null);
-  useEffect(() => { userRef.current = user; }, [user]);
+  // signing in also identifies now: identify() is skipped while opted out.
   useEffect(() => onConsentChange((consent, source) => {
     const u = userRef.current;
     if (!u) return;
@@ -213,7 +224,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     // Without a real reset the next person to sign in on this device is
     // merged into the previous user's profile. The device keeps its
-    // analytics choice, which reset() alone would clear.
+    // analytics choice, which reset() alone would clear. A choice this
+    // account hasn't saved yet isn't handed to the next one.
+    clearUnsyncedConsent();
     resetAnalyticsKeepingConsent();
   }, []);
 

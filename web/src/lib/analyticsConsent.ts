@@ -4,8 +4,10 @@
 // starts opted out (opt_out_capturing_by_default in posthog-init.js) and asks
 // once; the web keeps its opt-out model. A signed-in user's choice is also
 // stored on their account so the server can honour it for the events it
-// sends itself. Once the account has a choice, it wins over the device's:
-// that's what the server acts on, so the device follows it.
+// sends itself. A choice made on this device that the account hasn't saved
+// yet (made while signed out, or its save failed) is the newest and goes to
+// the account; otherwise the account's choice wins, since that's what the
+// server acts on.
 import { getPosthog, track } from "../api";
 
 export type Consent = "granted" | "denied" | "pending";
@@ -48,17 +50,55 @@ function apply(granted: boolean, source: ConsentSource, surface?: string) {
   listeners.forEach((l) => l(consent, source));
 }
 
+// The last choice made on this device that the account hasn't confirmed.
+const UNSYNCED_KEY = "campable-analytics-unsynced";
+
+function unsynced(): "granted" | "denied" | null {
+  try {
+    const v = localStorage.getItem(UNSYNCED_KEY);
+    return v === "granted" || v === "denied" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function setUnsynced(value: "granted" | "denied" | null) {
+  try {
+    if (value) localStorage.setItem(UNSYNCED_KEY, value);
+    else localStorage.removeItem(UNSYNCED_KEY);
+  } catch {
+    // Storage unavailable: the account's choice wins at next sign-in.
+  }
+}
+
 /** The person chose on this device: the prompt or a toggle. */
 export function setConsent(granted: boolean, surface: string) {
+  setUnsynced(granted ? "granted" : "denied");
   apply(granted, "user", surface);
 }
 
+/** The account saved `consent`. A newer choice made meanwhile stays unsaved. */
+export function markConsentSaved(consent: "granted" | "denied") {
+  if (unsynced() === consent) setUnsynced(null);
+}
+
+/** On sign-out: an unsaved choice belongs to the account that made it. */
+export function clearUnsyncedConsent() {
+  setUnsynced(null);
+}
+
 /**
- * Line this device up with the account after sign-in. Applies the account's
- * choice when it has one; returns this device's choice when the account has
- * none yet (the caller saves it to the account), else null.
+ * Line this device up with the account after sign-in. Returns this device's
+ * choice when the account should save it (an unsaved choice, or the account
+ * has none yet); otherwise applies the account's choice and returns null.
  */
 export function reconcileConsent(account: AccountConsent): "granted" | "denied" | null {
+  const mine = unsynced();
+  if (mine) {
+    if (mine !== account) return mine;
+    setUnsynced(null);
+    return null;
+  }
   const local = getConsent();
   if (account) {
     if (local !== account) apply(account === "granted", "account");

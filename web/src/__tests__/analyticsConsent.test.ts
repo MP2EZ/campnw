@@ -31,6 +31,8 @@ import {
   reconcileConsent,
   resetAnalyticsKeepingConsent,
   onConsentChange,
+  markConsentSaved,
+  clearUnsyncedConsent,
 } from "../lib/analyticsConsent";
 
 describe("analyticsConsent", () => {
@@ -38,6 +40,7 @@ describe("analyticsConsent", () => {
     vi.clearAllMocks();
     posthog = mockPh;
     mockPh.__set("pending");
+    localStorage.clear();
   });
 
   test("reads PostHog's explicit status", () => {
@@ -70,6 +73,7 @@ describe("analyticsConsent", () => {
     const off = onConsentChange(heard);
     setConsent(true, "account");
     expect(heard).toHaveBeenLastCalledWith("granted", "user");
+    markConsentSaved("granted");
     reconcileConsent("denied");
     expect(heard).toHaveBeenLastCalledWith("denied", "account");
     off();
@@ -112,6 +116,52 @@ describe("analyticsConsent", () => {
       mockPh.get_explicit_consent_status.mockReturnValueOnce(undefined as never);
       expect(reconcileConsent("denied")).toBeNull();
       expect(mockPh.opt_out_capturing).toHaveBeenCalled();
+    });
+  });
+
+  describe("a choice made here that the account hasn't saved yet", () => {
+    test("a choice made before sign-in beats the account's older one", () => {
+      // New phone: "Don't Allow" at first launch, then sign in to an
+      // account that said yes on the old phone.
+      setConsent(false, "consent_prompt");
+      vi.clearAllMocks();
+      expect(reconcileConsent("granted")).toBe("denied");
+      expect(mockPh.opt_in_capturing).not.toHaveBeenCalled();
+      expect(getConsent()).toBe("denied");
+    });
+
+    test("a failed save isn't undone by the next profile load", () => {
+      mockPh.__set("granted");
+      setConsent(false, "account");   // the PATCH fails: never marked saved
+      expect(reconcileConsent("granted")).toBe("denied");
+      expect(reconcileConsent("granted")).toBe("denied");
+      expect(getConsent()).toBe("denied");
+    });
+
+    test("once saved, the account is in charge again", () => {
+      setConsent(false, "account");
+      markConsentSaved("denied");
+      expect(reconcileConsent("granted")).toBeNull();
+      expect(getConsent()).toBe("granted");
+    });
+
+    test("a stale save doesn't clear a newer choice", () => {
+      setConsent(false, "account");
+      setConsent(true, "account");
+      markConsentSaved("denied");   // the first PATCH lands late
+      expect(reconcileConsent("denied")).toBe("granted");
+    });
+
+    test("already matching: nothing to save", () => {
+      setConsent(true, "account");
+      expect(reconcileConsent("granted")).toBeNull();
+      expect(reconcileConsent("denied")).toBeNull(); // marker was cleared
+    });
+
+    test("sign-out forgets an unsaved choice for the next account", () => {
+      setConsent(false, "account");
+      clearUnsyncedConsent();
+      expect(reconcileConsent("granted")).toBeNull();
     });
   });
 

@@ -39,6 +39,9 @@ test("no request carries the address or question", async () => {
     "phc_test",
     {
       ...appConfig(),
+      // The app has flags off; the web (same config) doesn't, and /flags is
+      // the request this masking exists for.
+      advanced_disable_flags: false,
       api_host: "https://ph.test",
       disable_compression: true,
       request_batching: false,
@@ -93,4 +96,8 @@ test("the app sends no events before the person allows analytics", async () => {
   ph.capture("search_run", { nights: 2 });
   await new Promise((r) => setTimeout(r, 200));
   expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/e/"))).toBe(false);
+  // No /flags either: it would carry the person's id and properties.
+  ph.identify("42");
+  await new Promise((r) => setTimeout(r, 200));
+  expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/flags"))).toBe(false);
 });
