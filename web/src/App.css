@@ -1396,8 +1396,9 @@ a.header-btn {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 120px);
-  /* Shrinks with the on-screen keyboard and mobile browser chrome. */
-  height: calc(100dvh - 120px);
+  /* svh: fits under mobile browser chrome without resizing as it collapses
+     mid-scroll. In the app the WebView itself shrinks for the keyboard. */
+  height: calc(100svh - 120px);
   padding-top: var(--space-2);
 }
 
@@ -2235,6 +2236,8 @@ a.header-btn {
 
 .save-to-trip-create input {
   flex: 1;
+  /* 1rem on touch screens (item 20): let it shrink in the narrow dropdown. */
+  min-width: 0;
   padding: var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-xs);
