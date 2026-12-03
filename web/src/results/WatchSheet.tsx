@@ -16,6 +16,7 @@ import {
   hasFilters, remindRequest, watchRequest, whoFromParams, whoText,
   type RemindStay, type WatchStay, type WatchWho,
 } from "./watch";
+import { useModal } from "../hooks/useModal";
 
 export type WatchFrom = "chip" | "full_group";
 
@@ -34,7 +35,6 @@ interface Props {
   onSignIn?: () => void;
 }
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, [tabindex]:not([tabindex="-1"])';
 
 function errorText(e: unknown, name: string, remind: boolean): string {
   const msg = e instanceof Error ? e.message : "";
@@ -83,34 +83,20 @@ export function WatchSheet({ place, params, mode = "watch", stays, initial, from
   // Focus the title on open and on success; trap Tab; Escape closes; give
   // focus back to whatever opened the sheet.
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prevOverflow;
-      opener?.focus?.();
     };
   }, []);
+  // Focus in and back, the page inert, Tab kept inside (Shift+Tab from the
+  // title used to leave), Escape. The upgrade modal stacks on top and owns
+  // the keyboard while it's open (item 21).
+  useModal(panel, { onClose });
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [done]);
-  useEffect(() => {
-    if (limit) return; // the upgrade modal has the keyboard
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === "Tab" && panel.current) {
-        const all = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
-        const first = all[0];
-        const last = all[all.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, limit]);
+
 
   if (!stay) return null;
 

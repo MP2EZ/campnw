@@ -1,6 +1,7 @@
 import "../results/watchSheet.css";
 import { useEffect, useRef, useState } from "react";
 import { getConsent, onConsentChange, setConsent } from "../lib/analyticsConsent";
+import { useModal } from "../hooks/useModal";
 
 /** The iOS app's one-time analytics question (App Review 5.1.1(ii), item 14).
  * Nothing is sent before a yes. Both answers are the same size and weight,
@@ -9,22 +10,21 @@ import { getConsent, onConsentChange, setConsent } from "../lib/analyticsConsent
  * device, which an account's saved choice also sets on sign-in. */
 export function AnalyticsConsentPrompt() {
   const [pending, setPending] = useState(() => getConsent() === "pending");
-  const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => onConsentChange(() => setPending(false)), []);
-  useEffect(() => {
-    if (pending) heading.current?.focus();
-  }, [pending]);
+  // No onClose: the question has to be answered, so Escape doesn't dismiss.
+  useModal(panel, { active: pending });
 
   if (!pending) return null;
 
   return (
     <div className="rv2-watch-backdrop">
-      <div className="rv2-watch" role="dialog" aria-modal="true"
+      <div className="rv2-watch" role="dialog" aria-modal="true" ref={panel}
         aria-labelledby="consent-title" aria-describedby="consent-body">
         <div className="rv2-watch-head">
           <div className="rv2-watch-heading">
-            <h2 id="consent-title" className="rv2-watch-title" tabIndex={-1} ref={heading}>
+            <h2 id="consent-title" className="rv2-watch-title" tabIndex={-1} data-autofocus>
               Share usage analytics?
             </h2>
           </div>

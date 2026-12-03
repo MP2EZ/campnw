@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
@@ -32,6 +32,14 @@ export default function Account({
   const native = Capacitor.isNativePlatform();
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The page swaps for the delete confirmation and back: focus its heading
+  // so VoiceOver reads where it is (item 21).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const swapped = useRef(false);
+  useEffect(() => {
+    if (swapped.current) headingRef.current?.focus();
+    swapped.current = true;
+  }, [confirmDelete]);
   const [billingPending, setBillingPending] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -90,7 +98,7 @@ export default function Account({
   if (user && confirmDelete) {
     return (
       <div className="account-page">
-        <h1 tabIndex={-1}>Delete account</h1>
+        <h1 tabIndex={-1} ref={headingRef}>Delete account</h1>
         <p className="account-note">
           Delete your account and all its data? This can't be undone.
         </p>
@@ -109,7 +117,7 @@ export default function Account({
 
   return (
     <div className="account-page">
-      <h1 tabIndex={-1}>Account</h1>
+      <h1 tabIndex={-1} ref={headingRef}>Account</h1>
 
       {user ? (
         <div className="account-profile">

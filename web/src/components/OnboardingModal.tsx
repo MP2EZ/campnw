@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { track } from "../api";
+import { useModal } from "../hooks/useModal";
 
 const TAG_OPTIONS = [
   "lakeside", "riverside", "beach", "old-growth", "forest", "alpine",
@@ -36,38 +37,10 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
     onClose();
   }, [onClose, step, updateProfile]);
 
-  // Focus trap + Escape to skip
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        handleSkip();
-        return;
-      }
-      if (e.key === "Tab" && modalRef.current) {
-        const focusable = modalRef.current.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
-        if (focusable.length === 0) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        // Focus can sit outside the list (the step 2 prompt) or outside the
-        // dialog (the body): pull it back in rather than let Tab leave.
-        if (!active || !Array.from(focusable).includes(active)) {
-          e.preventDefault();
-          (e.shiftKey ? last : first).focus();
-        } else if (e.shiftKey && active === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && active === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [handleSkip]);
+  // Focus in, the page behind inert, Tab kept inside, Escape skips, and
+  // focus back on close (item 21).
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModal(dialogRef, { onClose: handleSkip });
 
   // Step 2 replaces the focused input, so move focus to its prompt.
   useEffect(() => {
@@ -132,6 +105,7 @@ export function OnboardingModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div
+      ref={dialogRef}
       className="watch-overlay"
       role="dialog"
       aria-modal="true"

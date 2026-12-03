@@ -15,6 +15,8 @@ export function UserMenu() {
   const [billingError, setBillingError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close on click outside
   useEffect(() => {
@@ -27,9 +29,31 @@ export function UserMenu() {
         setShowDeleteConfirm(false);
       }
     };
+    // Escape closes and puts focus back on the button (item 21).
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      setShowPrefs(false);
+      setShowBilling(false);
+      setShowDeleteConfirm(false);
+      triggerRef.current?.focus();
+    };
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
+
+  // Each panel swap (Preferences, Billing, Delete) moves focus to the new
+  // panel's first control instead of dropping it to the page (item 21).
+  useEffect(() => {
+    if (!open) return;
+    dropdownRef.current
+      ?.querySelector<HTMLElement>("button, input, select, a[href]")
+      ?.focus();
+  }, [open, showPrefs, showBilling, showDeleteConfirm]);
 
   if (!user) return null;
 
@@ -64,6 +88,7 @@ export function UserMenu() {
   return (
     <div className="user-menu" ref={menuRef}>
       <button
+        ref={triggerRef}
         className="header-btn user-menu-trigger"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
@@ -72,7 +97,7 @@ export function UserMenu() {
       </button>
 
       {open && (
-        <div className="user-menu-dropdown">
+        <div className="user-menu-dropdown" ref={dropdownRef}>
           {!showPrefs && !showBilling && !showDeleteConfirm && (
             <>
               <button

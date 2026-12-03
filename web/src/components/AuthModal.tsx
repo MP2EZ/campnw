@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { EMAIL_NOT_CONFIRMED, useAuth } from "../hooks/useAuth";
 import { track } from "../api";
 import { isNetworkError, OFFLINE_MESSAGE } from "../lib/network";
+import { useModal } from "../hooks/useModal";
 
 export function AuthModal({
   open,
@@ -36,37 +37,13 @@ export function AuthModal({
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useModal(panelRef, { onClose, active: open });
+  // The form swaps for "check your email": focus its heading, or it drops
+  // to the page and VoiceOver loses its place (item 21).
   useEffect(() => {
-    if (open && closeRef.current) closeRef.current.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+    if (pendingEmail) titleRef.current?.focus();
+  }, [pendingEmail]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,8 +127,8 @@ export function AuthModal({
         aria-labelledby="auth-modal-title"
       >
         <div className="watch-panel-header">
-          <h2 id="auth-modal-title">{title}</h2>
-          <button className="watch-close" onClick={onClose} ref={closeRef} aria-label="Close">
+          <h2 id="auth-modal-title" tabIndex={-1} ref={titleRef} data-autofocus>{title}</h2>
+          <button className="watch-close" onClick={onClose} aria-label="Close">
             &times;
           </button>
         </div>
