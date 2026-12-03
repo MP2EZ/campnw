@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
+import { useModal } from "../hooks/useModal";
 
 const SHORTCUTS = [
   { key: "w", description: "Open watchlist" },
@@ -14,37 +15,8 @@ export function ShortcutHelpModal({
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (open && closeRef.current) closeRef.current.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  useModal(panelRef, { onClose, active: open });
 
   if (!open) return null;
 
@@ -59,8 +31,8 @@ export function ShortcutHelpModal({
         aria-label="Keyboard shortcuts"
       >
         <div className="watch-panel-header">
-          <h2>Keyboard shortcuts</h2>
-          <button className="watch-close" onClick={onClose} ref={closeRef} aria-label="Close">
+          <h2 tabIndex={-1} data-autofocus>Keyboard shortcuts</h2>
+          <button className="watch-close" onClick={onClose} aria-label="Close">
             &times;
           </button>
         </div>

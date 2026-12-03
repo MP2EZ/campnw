@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 import { useBilling } from "../hooks/useBilling";
 import { track } from "../api";
+import { useModal } from "../hooks/useModal";
 
 type Reason = "watch_limit" | "planner_limit" | "voluntary";
 
@@ -45,38 +46,10 @@ export function UpgradeModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
-  // Initial focus + ESC + focus trap.
-  useEffect(() => {
-    if (open && closeRef.current) closeRef.current.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  // Focus in, the page behind inert, Tab kept inside, Escape, and focus
+  // back to the opener on close (item 21).
+  useModal(panelRef, { onClose, active: open });
 
   useEffect(() => {
     if (open) {
@@ -116,11 +89,10 @@ export function UpgradeModal({
         aria-labelledby="upgrade-modal-title"
       >
         <div className="watch-panel-header">
-          <h2 id="upgrade-modal-title">{headline.title}</h2>
+          <h2 id="upgrade-modal-title" tabIndex={-1} data-autofocus>{headline.title}</h2>
           <button
             className="watch-close"
             onClick={onClose}
-            ref={closeRef}
             aria-label="Close"
           >
             &times;

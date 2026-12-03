@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isModalOpen } from "./useModal";
 
 export interface ShortcutConfig {
   key: string;
@@ -13,6 +14,8 @@ export function useKeyboardShortcuts(shortcuts: ShortcutConfig[]) {
       const tag = target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (target.isContentEditable) return;
+      // A dialog has the keyboard: no shortcut opens something behind it.
+      if (isModalOpen()) return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
       for (const s of shortcuts) {

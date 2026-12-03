@@ -15,6 +15,8 @@ export function UserMenu() {
   const [billingError, setBillingError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close on click outside
   useEffect(() => {
@@ -27,9 +29,40 @@ export function UserMenu() {
         setShowDeleteConfirm(false);
       }
     };
+    // Escape closes and puts focus back on the button (item 21). Captured
+    // and stopped so the mobile menu around it doesn't close too and take
+    // the button with it.
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      setShowPrefs(false);
+      setShowBilling(false);
+      setShowDeleteConfirm(false);
+      triggerRef.current?.focus();
+    };
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    window.addEventListener("keydown", handleKey, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      window.removeEventListener("keydown", handleKey, true);
+    };
   }, [open]);
+
+  // Panel swaps move focus instead of dropping it to the page (item 21):
+  // into a panel, to the panel itself so its text is read before its
+  // buttons (the delete warning before Delete); back out, to the item that
+  // opened it.
+  const panel = showPrefs ? "prefs" : showBilling ? "billing" : showDeleteConfirm ? "delete" : "list";
+  const prevPanel = useRef(panel);
+  useEffect(() => {
+    const prev = prevPanel.current;
+    prevPanel.current = panel;
+    if (!open || prev === panel) return;
+    const root = dropdownRef.current;
+    if (panel === "list") root?.querySelector<HTMLElement>(`[data-panel="${prev}"]`)?.focus();
+    else root?.querySelector<HTMLElement>("[data-menu-panel]")?.focus();
+  }, [open, panel]);
 
   if (!user) return null;
 
@@ -64,6 +97,7 @@ export function UserMenu() {
   return (
     <div className="user-menu" ref={menuRef}>
       <button
+        ref={triggerRef}
         className="header-btn user-menu-trigger"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
@@ -72,17 +106,19 @@ export function UserMenu() {
       </button>
 
       {open && (
-        <div className="user-menu-dropdown">
+        <div className="user-menu-dropdown" ref={dropdownRef}>
           {!showPrefs && !showBilling && !showDeleteConfirm && (
             <>
               <button
                 className="user-menu-item"
+                data-panel="prefs"
                 onClick={() => setShowPrefs(true)}
               >
                 Preferences
               </button>
               <button
                 className="user-menu-item"
+                data-panel="billing"
                 onClick={() => {
                   setShowBilling(true);
                   setBillingError(null);
@@ -96,6 +132,7 @@ export function UserMenu() {
               </button>
               <button
                 className="user-menu-item"
+                data-panel="delete"
                 onClick={() => setShowDeleteConfirm(true)}
               >
                 Delete account
@@ -114,7 +151,7 @@ export function UserMenu() {
           )}
 
           {showBilling && (
-            <div className="billing-status">
+            <div className="billing-status" data-menu-panel tabIndex={-1}>
               <div className="billing-status-row">
                 <span className="label">Plan</span>
                 <strong>{isPro ? "Pro ($5/mo)" : "Free"}</strong>
@@ -186,6 +223,7 @@ export function UserMenu() {
           )}
 
           {showPrefs && (
+            <div data-menu-panel tabIndex={-1}>
             <PreferencesForm
               user={user}
               onSave={async (updates) => {
@@ -194,10 +232,11 @@ export function UserMenu() {
               }}
               onCancel={() => setShowPrefs(false)}
             />
+            </div>
           )}
 
           {showDeleteConfirm && (
-            <div className="user-menu-confirm">
+            <div className="user-menu-confirm" data-menu-panel tabIndex={-1}>
               <p>Delete your account and all data? This cannot be undone.</p>
               {deleteError && (
                 <p className="auth-error" role="alert">{deleteError}</p>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { EMAIL_NOT_CONFIRMED, useAuth } from "../hooks/useAuth";
 import { track } from "../api";
 import { isNetworkError, OFFLINE_MESSAGE } from "../lib/network";
+import { useModal } from "../hooks/useModal";
 
 export function AuthModal({
   open,
@@ -36,37 +37,20 @@ export function AuthModal({
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useModal(panelRef, { onClose, active: open });
+  // The form swaps for "check your email" and back: focus the heading, or
+  // it drops to the page and VoiceOver loses its place (item 21).
+  const swappedRef = useRef(false);
   useEffect(() => {
-    if (open && closeRef.current) closeRef.current.focus();
-  }, [open]);
-
+    if (swappedRef.current) titleRef.current?.focus();
+    swappedRef.current = true;
+  }, [pendingEmail]);
+  // "Send it again" turns into text once sent: keep focus on that text.
+  const resentRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !panelRef.current) return;
-      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      );
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+    if (resendState === "sent") resentRef.current?.focus();
+  }, [resendState]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,8 +134,8 @@ export function AuthModal({
         aria-labelledby="auth-modal-title"
       >
         <div className="watch-panel-header">
-          <h2 id="auth-modal-title">{title}</h2>
-          <button className="watch-close" onClick={onClose} ref={closeRef} aria-label="Close">
+          <h2 id="auth-modal-title" tabIndex={-1} ref={titleRef} data-autofocus>{title}</h2>
+          <button className="watch-close" onClick={onClose} aria-label="Close">
             &times;
           </button>
         </div>
@@ -166,7 +150,7 @@ export function AuthModal({
             <button type="button" className="search-btn" onClick={backToSignIn}>
               Back to sign in
             </button>
-            <p className="auth-switch" aria-live="polite">
+            <p className="auth-switch" aria-live="polite" tabIndex={-1} ref={resentRef}>
               {resendState === "sent" ? (
                 "Sent. It can take a minute to arrive."
               ) : (

@@ -1,8 +1,9 @@
 import "../results/watchSheet.css";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { track } from "../api";
 import { IconClose } from "../icons";
 import { providerLabel, type PushAlert } from "../lib/pushAlerts";
+import { useModal } from "../hooks/useModal";
 
 /** What a tapped watch alert opens: what was found, and one way to book it.
  * The link goes to the system browser so the user's provider login (and the
@@ -16,13 +17,9 @@ export function PushAlertSheet({
   onClose: () => void;
   onOpenWatchlist: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Was aria-modal with no trap and no focus return (item 21).
+  const panel = useRef<HTMLDivElement>(null);
+  useModal(panel, { onClose });
 
   const provider = providerLabel(alert.bookingUrl);
   const book = () => {
@@ -33,11 +30,11 @@ export function PushAlertSheet({
 
   return (
     <div className="rv2-watch-backdrop" onClick={onClose}>
-      <div className="rv2-watch" role="dialog" aria-modal="true" aria-labelledby="push-alert-title"
+      <div className="rv2-watch" role="dialog" aria-modal="true" aria-labelledby="push-alert-title" ref={panel}
         onClick={(e) => e.stopPropagation()}>
         <div className="rv2-watch-head">
           <div className="rv2-watch-heading">
-            <h2 id="push-alert-title" className="rv2-watch-title" tabIndex={-1} ref={heading}>
+            <h2 id="push-alert-title" className="rv2-watch-title" tabIndex={-1} data-autofocus>
               {alert.title || "Sites opened up"}
             </h2>
             {alert.body && <p className="rv2-watch-muted">{alert.body}</p>}
