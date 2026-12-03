@@ -71,7 +71,8 @@ class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShareFilePlugin"
     let jsName = "ShareFile"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareUrl", returnType: CAPPluginReturnPromise)
     ]
 
     private var exportDir: URL {
@@ -93,12 +94,36 @@ class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Couldn't prepare the file")
             return
         }
+        present([url], call)
+    }
+
+    // Share links (watches, trips): the sheet with the campable.co link,
+    // since the WebView's own origin is capacitor://localhost (item 18,
+    // web/src/components/ShareButton.tsx).
+    @objc func shareUrl(_ call: CAPPluginCall) {
+        guard let raw = call.getString("url"), let url = URL(string: raw),
+              url.scheme == "https" else {
+            call.reject("An https url is required")
+            return
+        }
+        present([url], call)
+    }
+
+    private func present(_ items: [Any], _ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard let vc = self.bridge?.viewController else {
+            guard var vc = self.bridge?.viewController else {
                 call.reject("Nothing to show the share sheet from")
                 return
             }
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            // Present over whatever is already up (a Browser sheet, say):
+            // presenting from a busy controller does nothing and the call
+            // would never settle.
+            while let top = vc.presentedViewController, !top.isBeingDismissed { vc = top }
+            if vc is UIActivityViewController {
+                call.reject("A share sheet is already open")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = vc.view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.midY, width: 0, height: 0)
             var settled = false

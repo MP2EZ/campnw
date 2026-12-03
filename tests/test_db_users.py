@@ -529,7 +529,7 @@ class TestUserExport:
         assert export == {}
 
     def test_get_user_export_limits_history(self, watch_db: WatchDB) -> None:
-        """get_user_export limits search history to 100 entries."""
+        """get_user_export includes all search history, not the last 100."""
         user_id = _user(watch_db, "alpha").id
 
         # Save 120 searches
@@ -538,8 +538,8 @@ class TestUserExport:
 
         export = watch_db.get_user_export(user_id)
 
-        # Should be limited to 100
-        assert len(export["search_history"]) == 100
+        # Every search: the export is the person's whole record (item 18).
+        assert len(export["search_history"]) == 120
 
     def test_save_push_subscription_round_trip(self, watch_db: WatchDB) -> None:
         """save_push_subscription and get_push_subscriptions_for_user."""
