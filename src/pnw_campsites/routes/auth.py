@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -39,6 +40,7 @@ class UpdateProfileRequest(BaseModel):
     recommendations_enabled: bool | None = None
     preferred_tags: list[str] | None = None
     onboarding_complete: bool | None = None
+    analytics_consent: Literal["granted", "denied"] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +60,7 @@ def _user_to_dict(user: User) -> dict:
         "recommendations_enabled": user.recommendations_enabled,
         "preferred_tags": user.preferred_tags or [],
         "onboarding_complete": user.onboarding_complete,
+        "analytics_consent": user.analytics_consent,
     }
 
 

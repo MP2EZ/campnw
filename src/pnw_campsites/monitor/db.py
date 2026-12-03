@@ -104,6 +104,10 @@ class User:
     stripe_customer_id: str = ""
     subscription_id: str = ""
     subscription_expires_at: str = ""
+    # "" = no choice recorded, "granted" or "denied". Set from the app's
+    # consent prompt or the analytics toggle; the server skips its own
+    # PostHog events for "denied" (posthog_client.capture_event).
+    analytics_consent: str = ""
 
 
 @dataclass
@@ -534,6 +538,11 @@ class WatchDB:
             self._conn.execute(
                 "ALTER TABLE users ADD COLUMN"
                 " subscription_expires_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "analytics_consent" not in user_cols2:
+            self._conn.execute(
+                "ALTER TABLE users ADD COLUMN"
+                " analytics_consent TEXT NOT NULL DEFAULT ''"
             )
         # webhook event idempotency + subscription audit trail
         self._conn.executescript("""\
@@ -983,12 +992,18 @@ class WatchDB:
         ).fetchone()
         return self._row_to_user(row) if row else None
 
+    def is_analytics_denied(self, user_id: int) -> bool:
+        row = self._conn.execute(
+            "SELECT analytics_consent FROM users WHERE id=?", (user_id,)
+        ).fetchone()
+        return row is not None and row[0] == "denied"
+
     def update_user(self, user_id: int, **fields: object) -> User | None:
         allowed = {
             "display_name", "home_base", "default_state",
             "default_nights", "default_from", "last_login_at",
             "recommendations_enabled", "preferred_tags",
-            "onboarding_complete",
+            "onboarding_complete", "analytics_consent",
             "subscription_status", "stripe_customer_id",
             "subscription_id", "subscription_expires_at",
         }
@@ -1291,36 +1306,90 @@ class WatchDB:
             "watched_facility_ids": watched,
         }
 
+    # Every users column is one or the other (tests/test_user_export_complete
+    # .py): credentials and internal ids stay out, since they are ours, not
+    # the person's data, and a leaked export must not grant access.
+    _EXPORT_USER_FIELDS = frozenset({
+        "email", "display_name", "home_base", "default_state", "default_nights",
+        "default_from", "created_at", "last_login_at", "recommendations_enabled",
+        "preferred_tags", "onboarding_complete", "subscription_status",
+        "subscription_expires_at", "analytics_consent",
+    })
+    _EXPORT_SKIP_USER = frozenset({
+        "id", "password_hash", "supabase_id", "stripe_customer_id", "subscription_id",
+    })
+    # An ntfy topic or Pushover key delivers alerts to whoever holds it.
+    _EXPORT_SKIP_WATCH = frozenset({"user_id", "session_token", "notify_topic"})
+
+    def _export_rows(
+        self, sql: str, params: tuple, skip: frozenset[str] = frozenset(),
+    ) -> list[dict]:
+        return [
+            {k: v for k, v in dict(r).items() if k not in skip}
+            for r in self._conn.execute(sql, params).fetchall()
+        ]
+
     def get_user_export(self, user_id: int) -> dict:
-        """Export all user data as a dict."""
-        user = self.get_user_by_id(user_id)
-        if not user:
+        """Everything stored about a user, one key per table that holds their
+        rows (tests/test_user_export_complete.py keeps this complete)."""
+        row = self._conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if not row:
             return {}
-        watches = self.list_watches_by_user(user_id)
-        history = self.get_search_history(user_id, limit=100)
+        profile = {k: v for k, v in dict(row).items() if k in self._EXPORT_USER_FIELDS}
+        user = self._row_to_user(row)
+        profile["recommendations_enabled"] = user.recommendations_enabled
+        profile["onboarding_complete"] = user.onboarding_complete
+        profile["preferred_tags"] = user.preferred_tags or []
+
+        watches = self._export_rows(
+            "SELECT * FROM watches WHERE user_id=? ORDER BY created_at",
+            (user_id,), self._EXPORT_SKIP_WATCH,
+        )
+        for watch in watches:
+            watch["enabled"] = bool(watch.get("enabled"))
+        trips = self._export_rows(
+            "SELECT * FROM trips WHERE user_id=? ORDER BY created_at", (user_id,),
+            frozenset({"user_id"}),
+        )
+        for trip in trips:
+            trip["campgrounds"] = self._export_rows(
+                "SELECT * FROM trip_campgrounds WHERE trip_id=? ORDER BY sort_order",
+                (trip["id"],), frozenset({"trip_id"}),
+            )
         return {
-            "user": {
-                "email": user.email,
-                "display_name": user.display_name,
-                "home_base": user.home_base,
-                "default_state": user.default_state,
-                "default_nights": user.default_nights,
-                "default_from": user.default_from,
-                "created_at": user.created_at,
-            },
-            "watches": [
-                {
-                    "facility_id": w.facility_id,
-                    "name": w.name,
-                    "start_date": w.start_date,
-                    "end_date": w.end_date,
-                    "min_nights": w.min_nights,
-                    "enabled": w.enabled,
-                    "created_at": w.created_at,
-                }
-                for w in watches
-            ],
-            "search_history": history,
+            "user": profile,
+            "watches": watches,
+            "notification_log": self._export_rows(
+                "SELECT n.* FROM notification_log n JOIN watches w ON w.id = n.watch_id"
+                " WHERE w.user_id=? ORDER BY n.sent_at",
+                (user_id,),
+            ),
+            # All of it (LIMIT -1 is no limit in SQLite).
+            "search_history": self.get_search_history(user_id, limit=-1),
+            "trips": trips,
+            # Without the uuid: it opens the shared page.
+            "shared_links": self._export_rows(
+                "SELECT * FROM shared_links WHERE created_by=? ORDER BY created_at",
+                (user_id,), frozenset({"created_by", "uuid"}),
+            ),
+            # Where alerts go, without the keys and tokens that deliver them.
+            "push_subscriptions": self._export_rows(
+                "SELECT id, created_at FROM push_subscriptions WHERE user_id=?", (user_id,),
+            ),
+            "device_push_tokens": self._export_rows(
+                "SELECT id, platform, created_at, last_seen_at FROM device_push_tokens"
+                " WHERE user_id=?",
+                (user_id,),
+            ),
+            "subscription_events": self._export_rows(
+                "SELECT * FROM subscription_events WHERE user_id=? ORDER BY occurred_at",
+                (user_id,), frozenset({"user_id"}),
+            ),
+            "planner_sessions": self._export_rows(
+                "SELECT id, started_at FROM planner_sessions WHERE user_id=?"
+                " ORDER BY started_at",
+                (user_id,),
+            ),
         }
 
     # -------------------------------------------------------------------

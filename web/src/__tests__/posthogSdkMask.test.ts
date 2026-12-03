@@ -34,11 +34,14 @@ test("no request carries the address or question", async () => {
   vi.resetModules();
   const { PostHog } = await import("posthog-js/dist/module.no-external");
 
-  const ph = new PostHog();
-  ph.init(
+  // A named init returns the instance it configured.
+  const ph = new PostHog().init(
     "phc_test",
     {
       ...appConfig(),
+      // The app has flags off; the web (same config) doesn't, and /flags is
+      // the request this masking exists for.
+      advanced_disable_flags: false,
       api_host: "https://ph.test",
       disable_compression: true,
       request_batching: false,
@@ -46,7 +49,9 @@ test("no request carries the address or question", async () => {
       api_transport: "fetch",
     },
     "debug39",
-  );
+  )!;
+  // The app sends nothing until the person allows analytics (item 14).
+  ph.opt_in_capturing({ captureEventName: false });
   ph.capture("$pageview");
   ph.capture("search_run", { nights: 2 });
   await vi.waitFor(() => {
@@ -65,4 +70,34 @@ test("no request carries the address or question", async () => {
   expect(all).toContain("<masked>");
   expect(all).not.toMatch(/Elm|Olympia|near my house/i);
   expect(all).toContain("state=WA");
+});
+
+test("the app sends no events before the person allows analytics", async () => {
+  const fetchMock = vi.fn(async () =>
+    new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.resetModules();
+  const { PostHog } = await import("posthog-js/dist/module.no-external");
+
+  // A named init returns the instance it configured.
+  const ph = new PostHog().init(
+    "phc_test",
+    {
+      ...appConfig(),
+      api_host: "https://ph.test",
+      request_batching: false,
+      persistence: "memory",
+      api_transport: "fetch",
+    },
+    "consent14",
+  )!;
+  expect(ph.get_explicit_consent_status()).toBe("pending");
+  ph.capture("$pageview");
+  ph.capture("search_run", { nights: 2 });
+  await new Promise((r) => setTimeout(r, 200));
+  expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/e/"))).toBe(false);
+  // No /flags either: it would carry the person's id and properties.
+  ph.identify("42");
+  await new Promise((r) => setTimeout(r, 200));
+  expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/flags"))).toBe(false);
 });

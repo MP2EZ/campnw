@@ -31,8 +31,10 @@ export interface PostHogInstance {
   captureException(error: unknown, props?: Record<string, unknown>): void;
   get_distinct_id(): string;
   opt_out_capturing?(): void;
-  opt_in_capturing?(): void;
+  opt_in_capturing?(options?: { captureEventName?: string | false | null }): void;
   has_opted_out_capturing?(): boolean;
+  /** Not on the web snippet's stub: undefined until the library loads. */
+  get_explicit_consent_status?(): "granted" | "denied" | "pending";
   /** Undefined until flags load (always, on the snippet's stub). */
   isFeatureEnabled?(key: string): boolean | undefined;
   /** Runs when flags load or reload; returns an unsubscribe on the real SDK. */
@@ -555,11 +557,21 @@ export interface TripData {
 export async function createShareLink(
   params: { watch_id?: number; trip_id?: number },
 ): Promise<{ uuid: string; expires_at: string }> {
-  const resp = await authFetch(`${API_BASE}/api/shares`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
+  let resp: Response;
+  try {
+    resp = await authFetch(`${API_BASE}/api/shares`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    // The WebView's own text for this is "Load failed".
+    throw new Error("Couldn't reach Campable. Check your connection and try again.");
+  }
+  // Without this a 401 or 5xx came back as { uuid: undefined } and the
+  // button copied /shared/undefined (item 18).
+  if (resp.status === 401) throw new Error("Sign in again to share.");
+  if (!resp.ok) throw new Error("Couldn't create a share link.");
   return resp.json();
 }
 
@@ -656,6 +668,8 @@ export interface UserData {
   recommendations_enabled: boolean;
   preferred_tags: string[];
   onboarding_complete: boolean;
+  /** "" until a choice is recorded (item 14). */
+  analytics_consent: "" | "granted" | "denied";
 }
 
 export interface Recommendation {

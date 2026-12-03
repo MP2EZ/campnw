@@ -10,6 +10,7 @@ import { PushAlertSheet } from "./components/PushAlertSheet";
 import { usePendingAlert } from "./lib/pushAlerts";
 import { useNativePushSync } from "./hooks/useNativePushSync";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { AnalyticsConsentPrompt } from "./components/AnalyticsConsentPrompt";
 const AuthModal = lazy(() => import("./components/AuthModal").then(m => ({ default: m.AuthModal })));
 const ShortcutHelpModal = lazy(() => import("./components/ShortcutHelpModal").then(m => ({ default: m.ShortcutHelpModal })));
 import { UserMenu } from "./components/UserMenu";
@@ -440,6 +441,7 @@ export default function App() {
         {user && !user.onboarding_complete && onboardingClosedFor !== user.id && (
           <OnboardingModal onClose={() => setOnboardingClosedFor(user.id)} />
         )}
+        {native && <AnalyticsConsentPrompt />}
         {helpModalOpen && (
           <ShortcutHelpModal
             open={helpModalOpen}

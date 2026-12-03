@@ -30,6 +30,7 @@ vi.mock("../lib/supabase", () => ({
 const mockPosthog = vi.hoisted(() => ({
   identify: vi.fn(),
   reset: vi.fn(),
+  has_opted_out_capturing: vi.fn(() => false),
 }));
 
 vi.mock("../api", () => ({
@@ -172,6 +173,22 @@ describe("useAuth", () => {
     await waitFor(() => expect(result.current.user).toEqual(TEST_USER));
 
     expect(mockPosthog.identify).toHaveBeenCalledWith(String(TEST_USER.id));
+  });
+
+  // Item 14: identify() while opted out still sends the id with /flags.
+  test("doesn't identify a device that hasn't allowed analytics", async () => {
+    mockPosthog.identify.mockClear();
+    mockPosthog.has_opted_out_capturing.mockReturnValue(true);
+    mockGetMe.mockResolvedValue(TEST_USER);
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(async () => {
+      triggerAuthChange({ access_token: "test-token" });
+    });
+    await waitFor(() => expect(result.current.user).toEqual(TEST_USER));
+
+    expect(mockPosthog.identify).not.toHaveBeenCalled();
+    mockPosthog.has_opted_out_capturing.mockReturnValue(false);
   });
 
   // No personal data in PostHog: the person is the numeric id only, never the
