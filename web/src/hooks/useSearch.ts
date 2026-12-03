@@ -10,6 +10,7 @@ import type {
   DiagnosisEvent, SearchTiming, UserData,
 } from "../api";
 import { friendlyError, onReconnect } from "../lib/network";
+import { scrollBehavior } from "../lib/theme";
 
 /**
  * Read a SearchParams back out of the query string (the inverse of what
@@ -189,7 +190,7 @@ export function useSearch(user: UserData | null): UseSearchReturn {
     clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = setTimeout(() => {
       document.querySelector(".results")?.scrollIntoView?.({
-        behavior: "smooth", block: "start",
+        behavior: scrollBehavior(), block: "start",
       });
     }, 100);
 

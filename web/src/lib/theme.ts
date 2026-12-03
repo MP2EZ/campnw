@@ -50,3 +50,16 @@ export function toggledPref(pref: ThemePref, osDark: boolean): ThemePref {
   const nextDark = !isDark(pref, osDark);
   return nextDark === osDark ? "system" : nextDark ? "dark" : "light";
 }
+
+/** Run before React renders: the theme is on <html> for the first paint,
+ * so a dark-mode device never flashes the light page (item 21). */
+export function applyInitialTheme(): void {
+  const osDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = isDark(loadThemePref(osDark), osDark);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+}
+
+/** "smooth", unless the person asked iOS (or the OS) to reduce motion. */
+export function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}

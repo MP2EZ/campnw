@@ -826,6 +826,6 @@ button.rv2-chip-watch:hover {
 .rv2-date--pick {
   border-color: transparent;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-bold);
 }

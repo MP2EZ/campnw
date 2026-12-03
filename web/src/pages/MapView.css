@@ -40,7 +40,7 @@
 }
 
 .map-summary-edit {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   font-weight: var(--weight-medium);
   white-space: nowrap;
@@ -92,7 +92,7 @@
 }
 
 .map-popup a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   font-weight: var(--weight-medium);
 }
@@ -167,7 +167,7 @@
 .map-list-alt summary {
   cursor: pointer;
   font-weight: var(--weight-medium);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: var(--space-2) 0;
 }
 
@@ -191,7 +191,7 @@
 }
 
 .map-list-alt a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 

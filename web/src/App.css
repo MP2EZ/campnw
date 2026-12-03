@@ -134,6 +134,39 @@
 html {
   /* Anchors and scrollIntoView stop below the sticky header. App measures it. */
   scroll-padding-top: var(--header-h, 0px);
+  /* Form controls, scrollbars and the iOS keyboard follow the page's theme
+     (item 21). */
+  color-scheme: light dark;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Larger Text (item 21): the WebView ignores the iOS text size unless the
+   page asks for it. -apple-system-body sets the root size from it, and every
+   rem size scales with it. App only: on a Mac, Safari's body size is 13px.
+   main.tsx adds .native-app before the first paint. */
+@supports (font: -apple-system-body) {
+  html.native-app {
+    font: -apple-system-body;
+  }
+}
+
+/* Reduced motion (item 21): no animation or transition beyond an instant. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {
@@ -429,7 +462,7 @@ h1, h2, h3 {
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   cursor: pointer;
   transition: opacity var(--transition-fast);
@@ -440,7 +473,7 @@ h1, h2, h3 {
 }
 
 .results-summary-action:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
@@ -626,7 +659,7 @@ h1, h2, h3 {
 }
 
 .recommendation-card:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -649,7 +682,7 @@ h1, h2, h3 {
 
 .recommendation-reason {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -1075,7 +1108,7 @@ h1, h2, h3 {
 }
 
 .auth-form input:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
 }
 
@@ -1097,7 +1130,7 @@ h1, h2, h3 {
 .auth-switch-btn {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   font-size: inherit;
   text-decoration: underline;
@@ -1209,7 +1242,6 @@ h1, h2, h3 {
 .prefs-form input[type="number"]:focus,
 .prefs-form select:focus {
   border-color: var(--accent);
-  outline: none;
 }
 
 .prefs-actions {
@@ -1269,7 +1301,7 @@ h1, h2, h3 {
 }
 
 .prefs-toggle input[type="checkbox"]:focus-visible + .toggle-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   accent-color: var(--accent);
   flex-shrink: 0;
@@ -1380,7 +1412,7 @@ h1, h2, h3 {
 
 .poll-notification-status--sent {
   background: var(--chip-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid var(--chip-border);
 }
 
@@ -1409,7 +1441,7 @@ h1, h2, h3 {
 
 .header-btn.active {
   background: var(--bg-toggle);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--border);
   border-bottom: 2px solid var(--accent);
   font-weight: var(--weight-semi);
@@ -1506,7 +1538,7 @@ a.header-btn {
 }
 
 .chat-example-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -1588,7 +1620,7 @@ a.header-btn {
 }
 
 .chat-message.assistant .chat-message-content a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -1621,7 +1653,7 @@ a.header-btn {
 
 .tool-call-name {
   font-weight: var(--weight-medium);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 [data-theme="dark"] .tool-call-name {
@@ -1707,7 +1739,7 @@ a.header-btn {
 }
 
 .chat-input:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
   border-color: var(--accent);
 }
@@ -2008,7 +2040,6 @@ a.header-btn {
 
 .trip-name-input:focus {
   border-color: var(--accent);
-  outline: none;
 }
 
 .trip-create-row .btn-primary {
@@ -2094,7 +2125,7 @@ a.header-btn {
 .trip-back-link {
   display: inline-block;
   font-size: var(--text-sm);
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   margin-bottom: var(--space-3);
 }
@@ -2116,7 +2147,7 @@ a.header-btn {
 
 .trip-edit-btn {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   border: none;
   cursor: pointer;
@@ -2209,7 +2240,7 @@ a.header-btn {
   border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   transition: background var(--transition-fast);
 }
@@ -2220,7 +2251,7 @@ a.header-btn {
 
 .save-to-trip-saved {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -2479,12 +2510,12 @@ a.header-btn {
 
 .share-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .share-copied {
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-medium);
 }
 
@@ -2548,7 +2579,7 @@ a.header-btn {
   content: "✓";
   position: absolute;
   left: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: var(--weight-bold);
 }
 
@@ -2650,7 +2681,7 @@ a.header-btn {
 }
 
 .about-section a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2719,7 +2750,7 @@ a.header-btn {
 }
 
 .legal-section a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -2870,7 +2901,7 @@ a.header-btn {
   content: "✓";
   position: absolute;
   left: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pricing-cta-note {
@@ -2939,7 +2970,9 @@ a.header-btn {
   height: 18px;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  color: var(--bg);
+  /* Text on the accent fill keeps contrast in both themes (--bg is dark
+     in dark mode, on a dark green). */
+  color: var(--text-on-accent);
   font-size: 0.65rem;
   font-weight: var(--weight-bold);
   letter-spacing: 0.05em;
@@ -3199,7 +3232,7 @@ a.header-btn {
 }
 
 .tab-bar-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -3394,7 +3427,7 @@ a.header-btn {
 }
 
 .account-choice:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
