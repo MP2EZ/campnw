@@ -20,6 +20,15 @@ if (__NATIVE_BUILD__) {
 // instance before the first event fires.
 initAnalytics()
 
+// The keyboard plugin hides iOS's Prev/Next/Done bar by default, which leaves
+// the numeric keypads (watch party size, rig length) with no way to close
+// them (item 20). Keep the system bar.
+if (Capacitor.isNativePlatform()) {
+  import('@capacitor/keyboard')
+    .then(({ Keyboard }) => Keyboard.setAccessoryBarVisible({ isVisible: true }))
+    .catch(() => {})
+}
+
 // Before React mounts, so a tap on an alert that cold-starts the app isn't lost.
 initPushTapListener()
 

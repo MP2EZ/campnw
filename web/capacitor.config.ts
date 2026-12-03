@@ -21,6 +21,14 @@ const config: CapacitorConfig = {
     contentInset: "never",
   },
   plugins: {
+    // The WebView shrinks to the space above the keyboard, so full-height
+    // layouts (the planner's chat input, sign-in) stay in view while typing
+    // (item 20). TabBar already hides while a field has focus. The strip
+    // behind the keyboard takes the page's background (dark mode too).
+    Keyboard: {
+      resize: "native",
+      autoBackdropColor: "dom",
+    },
     PushNotifications: {
       // Show watch alerts while the app is open too. No badge: an alert is
       // stale within minutes, so a count would only mislead.

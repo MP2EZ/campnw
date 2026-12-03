@@ -224,7 +224,9 @@
 
 .sb-dates {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): 1rem date fields on touch screens (item 20) must not
+     push the grid wider than a narrow phone. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-3);
 }
 

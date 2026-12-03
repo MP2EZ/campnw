@@ -8,11 +8,13 @@
 .map-container {
   width: 100%;
   height: calc(100vh - 64px);
+  height: calc(100svh - 64px);
   min-height: 400px;
 }
 
 .map-summary-bar + .map-container {
   height: calc(100vh - 64px - 40px);
+  height: calc(100svh - 64px - 40px);
 }
 
 /* ─── Summary Bar ──────────────────────────────────────────────────── */
@@ -139,6 +141,7 @@
   align-items: center;
   justify-content: center;
   min-height: calc(100vh - 64px);
+  min-height: calc(100svh - 64px);
   gap: var(--space-3);
   text-align: center;
   color: var(--text);
