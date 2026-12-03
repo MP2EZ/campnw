@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   requestSignIn: vi.fn(),
   exportData: vi.fn(async () => ({ watches: [] }) as unknown),
   shareTextFile: vi.fn(async () => true),
+  analyticsOn: false as boolean | null,
+  setAnalytics: vi.fn(),
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => state.native } }));
@@ -29,6 +31,9 @@ vi.mock("../hooks/useBilling", () => ({
 vi.mock("../api", () => ({ deleteAccount: state.deleteAccount, exportData: state.exportData }));
 vi.mock("../lib/shareFile", () => ({ shareTextFile: state.shareTextFile }));
 vi.mock("../lib/signIn", () => ({ requestSignIn: state.requestSignIn }));
+vi.mock("../hooks/useAnalyticsConsent", () => ({
+  useAnalyticsConsent: () => [state.analyticsOn, state.setAnalytics],
+}));
 
 import Account from "../pages/Account";
 import type { ThemePref } from "../lib/theme";
@@ -58,6 +63,8 @@ beforeEach(() => {
   state.logout.mockClear();
   state.deleteAccount.mockClear();
   state.requestSignIn.mockClear();
+  state.analyticsOn = false;
+  state.setAnalytics.mockClear();
   state.exportData.mockClear();
   state.exportData.mockImplementation(async () => ({ watches: [] }));
   state.shareTextFile.mockClear();
@@ -160,5 +167,31 @@ describe("Account tab", () => {
   test("shows the app version", () => {
     renderAccount();
     expect(within(document.body).getByText(/^Campable \d+\.\d+\.\d+/)).toBeInTheDocument();
+  });
+});
+
+describe("analytics switch (item 14)", () => {
+  test("signed out too: it's this device's choice", async () => {
+    renderAccount();
+    const sw = screen.getByRole("switch", { name: /share usage analytics/i });
+    expect(sw).not.toBeChecked();
+    await userEvent.click(sw);
+    expect(state.setAnalytics).toHaveBeenCalledWith(true);
+  });
+
+  test("shows the current choice and turns it off", async () => {
+    state.analyticsOn = true;
+    state.user = USER;
+    renderAccount();
+    const sw = screen.getByRole("switch", { name: /share usage analytics/i });
+    expect(sw).toBeChecked();
+    await userEvent.click(sw);
+    expect(state.setAnalytics).toHaveBeenCalledWith(false);
+  });
+
+  test("hidden while PostHog can't report a state", () => {
+    state.analyticsOn = null;
+    renderAccount();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
   });
 });

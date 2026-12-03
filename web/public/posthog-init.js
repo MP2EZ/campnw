@@ -143,6 +143,12 @@ if (!phNative) {
     config.disable_external_dependency_loading = true;
     config.disable_session_recording = true;
     config.disable_surveys = true;
+    // Nothing is sent until the person says yes to the app's one-time
+    // prompt (App Review 5.1.1(ii), item 14): src/lib/analyticsConsent.ts.
+    config.opt_out_capturing_by_default = true;
+    // The app reads no feature flags, and the /flags request would carry
+    // the person's id and properties even while opted out.
+    config.advanced_disable_flags = true;
     window.__campablePosthog = { token: token, config: config };
     return;
   }

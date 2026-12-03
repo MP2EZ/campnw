@@ -21,6 +21,7 @@ import {
 } from "../api";
 import { pollUntilChanged } from "../lib/pollUntilChanged";
 import { useAuth } from "./useAuth";
+import { getConsent } from "../lib/analyticsConsent";
 
 interface BillingContextValue {
   status: BillingStatus | null;
@@ -152,7 +153,9 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       // SFSafariViewController has its own cookie jar, so PostHog mints a
       // fresh anonymous id over there and the upgrade reads as web-direct.
       // Pass the distinct id through so the web session can stitch back.
-      const distinctId = getPosthog()?.get_distinct_id?.() ?? "";
+      // Only with analytics allowed: the id is what links the two (item 14).
+      const distinctId =
+        getConsent() === "granted" ? (getPosthog()?.get_distinct_id?.() ?? "") : "";
       track("native_upgrade_handoff", { platform: "ios", has_distinct_id: distinctId ? 1 : 0 });
       const url = new URL("https://campable.co/pricing");
       url.searchParams.set("utm_source", "ios_app");

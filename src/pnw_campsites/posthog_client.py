@@ -27,6 +27,40 @@ def get_posthog_client() -> Posthog | None:
     return _client
 
 
+def _analytics_denied(distinct_id: str) -> bool:
+    """True when `distinct_id` is a user who declined analytics.
+
+    Server events key signed-in users on str(user.id); anything else
+    ("watch:12", "share:<uuid>") is anonymous and has no stored choice. If
+    the choice can't be read, nothing is sent: a declined user must never be
+    tracked because the database was busy.
+    """
+    if not distinct_id.isdigit():
+        return False
+    import pnw_campsites.api as api
+
+    db = api._watch_db
+    if db is None:  # CLI runs have no API database
+        return False
+    try:
+        return db.is_analytics_denied(int(distinct_id))
+    except Exception:
+        logger.warning("Analytics consent lookup failed", exc_info=True)
+        return True
+
+
+def analytics_distinct_id(user_id: int | None) -> str | None:
+    """The distinct id for LLM traces: the user's, unless they declined.
+
+    None makes the PostHog Anthropic wrapper record an anonymous,
+    person-less trace (privacy mode already drops the prompt and reply).
+    """
+    if user_id is None:
+        return None
+    distinct_id = str(user_id)
+    return None if _analytics_denied(distinct_id) else distinct_id
+
+
 def capture_event(
     distinct_id: str,
     event: str,
@@ -42,9 +76,11 @@ def capture_event(
     Analytics is never load-bearing: a PostHog outage must not fail the caller
     (in particular it must not 500 a Stripe webhook, which would trigger
     redelivery of an event we already processed).
+
+    Skipped for a user who declined analytics (App Review 5.1.1(ii)).
     """
     client = get_posthog_client()
-    if client is None:
+    if client is None or _analytics_denied(distinct_id):
         return
     try:
         payload = dict(properties or {})

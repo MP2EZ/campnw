@@ -104,6 +104,10 @@ class User:
     stripe_customer_id: str = ""
     subscription_id: str = ""
     subscription_expires_at: str = ""
+    # "" = no choice recorded, "granted" or "denied". Set from the app's
+    # consent prompt or the analytics toggle; the server skips its own
+    # PostHog events for "denied" (posthog_client.capture_event).
+    analytics_consent: str = ""
 
 
 @dataclass
@@ -534,6 +538,11 @@ class WatchDB:
             self._conn.execute(
                 "ALTER TABLE users ADD COLUMN"
                 " subscription_expires_at TEXT NOT NULL DEFAULT ''"
+            )
+        if "analytics_consent" not in user_cols2:
+            self._conn.execute(
+                "ALTER TABLE users ADD COLUMN"
+                " analytics_consent TEXT NOT NULL DEFAULT ''"
             )
         # webhook event idempotency + subscription audit trail
         self._conn.executescript("""\
@@ -983,12 +992,18 @@ class WatchDB:
         ).fetchone()
         return self._row_to_user(row) if row else None
 
+    def is_analytics_denied(self, user_id: int) -> bool:
+        row = self._conn.execute(
+            "SELECT analytics_consent FROM users WHERE id=?", (user_id,)
+        ).fetchone()
+        return row is not None and row[0] == "denied"
+
     def update_user(self, user_id: int, **fields: object) -> User | None:
         allowed = {
             "display_name", "home_base", "default_state",
             "default_nights", "default_from", "last_login_at",
             "recommendations_enabled", "preferred_tags",
-            "onboarding_complete",
+            "onboarding_complete", "analytics_consent",
             "subscription_status", "stripe_customer_id",
             "subscription_id", "subscription_expires_at",
         }
