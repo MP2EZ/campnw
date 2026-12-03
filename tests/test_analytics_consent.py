@@ -150,3 +150,111 @@ class TestLlmTraceDistinctId:
         watch_db.update_user(user.id, analytics_consent="denied")
         with patch.object(api_module, "_watch_db", watch_db):
             assert phmod.analytics_distinct_id(user.id) is None
+
+
+# ---------------------------------------------------------------------------
+# Item 53: no answer yet counts as no; declined users send no LLM traces.
+# ---------------------------------------------------------------------------
+
+
+class TestPendingCountsAsNo:
+    def test_pending_is_stored_and_treated_as_declined(self, watch_db: WatchDB):
+        user = _user(watch_db, "pend")
+        watch_db.update_user(user.id, analytics_consent="pending")
+        assert watch_db.is_analytics_denied(user.id) is True
+
+    def test_patch_accepts_pending(self, api_client: TestClient):
+        _, headers = signup_and_auth(api_client, "pend@test.com")
+        resp = api_client.patch(
+            "/api/auth/me", json={"analytics_consent": "pending"}, headers=headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["analytics_consent"] == "pending"
+
+    def test_capture_skipped_for_pending(self, watch_db: WatchDB, ph_client):
+        user = _user(watch_db, "pend2")
+        watch_db.update_user(user.id, analytics_consent="pending")
+        with patch.object(api_module, "_watch_db", watch_db):
+            phmod.capture_event(str(user.id), "notification_sent")
+        ph_client.capture.assert_not_called()
+
+
+class TestUntrackedLlmClient:
+    def test_allowed_users_get_the_tracking_client(self, watch_db: WatchDB):
+        user = _user(watch_db, "llm1")
+        with patch.object(api_module, "_watch_db", watch_db):
+            assert phmod.llm_tracking_allowed(user.id) is True
+            assert phmod.llm_tracking_allowed(None) is True
+
+    def test_declined_users_dont(self, watch_db: WatchDB):
+        user = _user(watch_db, "llm2")
+        watch_db.update_user(user.id, analytics_consent="denied")
+        with patch.object(api_module, "_watch_db", watch_db):
+            assert phmod.llm_tracking_allowed(user.id) is False
+
+    async def test_untracked_client_drops_posthog_kwargs(self):
+        inner = MagicMock()
+        seen = {}
+
+        async def create(**kwargs):
+            seen.update(kwargs)
+            return "ok"
+
+        inner.messages.create = create
+        client = phmod._UntrackedAnthropic(inner)
+        out = await client.messages.create(
+            model="m", messages=[], posthog_distinct_id="7", posthog_privacy_mode=True,
+        )
+        assert out == "ok"
+        assert seen == {"model": "m", "messages": []}
+
+    def test_get_anthropic_client_untracked(self):
+        client = phmod.get_anthropic_client("sk-test", track=False)
+        assert isinstance(client, phmod._UntrackedAnthropic)
+
+
+class TestPendingNeverOverwritesAnswer:
+    """Item 53 review: a late "pending" PATCH can't undo an answer."""
+
+    @pytest.mark.parametrize("answer", ["granted", "denied"])
+    def test_pending_after_answer_is_ignored(self, api_client: TestClient, answer: str):
+        _, headers = signup_and_auth(api_client, f"po-{answer}@test.com")
+        api_client.patch("/api/auth/me", json={"analytics_consent": answer}, headers=headers)
+        resp = api_client.patch(
+            "/api/auth/me", json={"analytics_consent": "pending"}, headers=headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["analytics_consent"] == answer
+
+    def test_pending_on_a_fresh_account_is_stored(self, api_client: TestClient):
+        _, headers = signup_and_auth(api_client, "po-new@test.com")
+        resp = api_client.patch(
+            "/api/auth/me", json={"analytics_consent": "pending"}, headers=headers,
+        )
+        assert resp.json()["user"]["analytics_consent"] == "pending"
+
+
+class TestPollerHonoursConsent:
+    async def test_alert_text_untracked_for_declined_owner(self, watch_db: WatchDB):
+        from pnw_campsites.monitor.db import Watch
+
+        user = _user(watch_db, "poll1")
+        watch_db.update_user(user.id, analytics_consent="denied")
+        watch = watch_db.add_watch(Watch(
+            facility_id="1", name="Camp", start_date="2026-06-01",
+            end_date="2026-06-30", user_id=user.id, notify_topic="t",
+        ))
+        result = MagicMock(has_changes=True, watch=watch)
+        result.changes = [MagicMock(new_dates=["2026-06-10"])]
+        seen = {}
+
+        async def fake_enrich(name, count, dates, api_key=None, track=True):
+            seen["track"] = track
+            return "msg"
+
+        with (
+            patch.object(api_module, "_watch_db", watch_db),
+            patch("pnw_campsites.enrichment.notifications.enrich_notification", fake_enrich),
+        ):
+            await api_module._enrich_poll_results([result])
+        assert seen["track"] is False

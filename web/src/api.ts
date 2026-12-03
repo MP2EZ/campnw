@@ -680,7 +680,7 @@ export interface UserData {
   preferred_tags: string[];
   onboarding_complete: boolean;
   /** "" until a choice is recorded (item 14). */
-  analytics_consent: "" | "granted" | "denied";
+  analytics_consent: "" | "granted" | "denied" | "pending";
 }
 
 export interface Recommendation {

@@ -40,7 +40,7 @@ class UpdateProfileRequest(BaseModel):
     recommendations_enabled: bool | None = None
     preferred_tags: list[str] | None = None
     onboarding_complete: bool | None = None
-    analytics_consent: Literal["granted", "denied"] | None = None
+    analytics_consent: Literal["granted", "denied", "pending"] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +108,12 @@ async def update_me(body: UpdateProfileRequest, request: Request):
     if not user_id:
         raise HTTPException(status_code=401, detail="Not authenticated")
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    if updates.get("analytics_consent") == "pending":
+        # "pending" only marks an unasked account. A late or stale one
+        # mustn't undo an answer already saved (item 53).
+        current = db.get_user_by_id(user_id)
+        if current and current.analytics_consent:
+            del updates["analytics_consent"]
     user = db.update_user(user_id, **updates)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")

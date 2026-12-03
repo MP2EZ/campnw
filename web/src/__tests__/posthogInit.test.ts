@@ -142,3 +142,44 @@ describe("posthog-init in the native shell", () => {
     expect(w.posthog).toBeDefined();
   });
 });
+
+// Item 53: the app's upgrade link opens the site in a browser sheet; a person
+// who didn't allow analytics in the app isn't tracked there either.
+describe("posthog-init on the app's upgrade handoff", () => {
+  function webConfig(search: string) {
+    const w = window as unknown as { posthog?: { _i?: unknown[][] } };
+    delete w.posthog;
+    const code = readFileSync(resolve(__dirname, "../../public/posthog-init.js"), "utf8");
+    new Function("location", code)({ protocol: "https:", hostname: "campable.co", search });
+    return (w.posthog!._i![0] as [string, Record<string, unknown>])[1];
+  }
+  // Calls queued on the CDN stub after init, by method name.
+  function queued(search: string): string[] {
+    webConfig(search);
+    const w = window as unknown as { posthog: unknown[] };
+    return [...w.posthog].map((c) => (c as unknown[])[0] as string);
+  }
+
+  test("?analytics=off starts opted out, with no replay or flags", () => {
+    expect(webConfig("?utm_source=ios_app&analytics=off")).toMatchObject({
+      opt_out_capturing_by_default: true,
+      disable_session_recording: true,
+      advanced_disable_flags: true,
+    });
+  });
+
+  test("?analytics=off is remembered, so Stripe's return page doesn't track", () => {
+    expect(queued("?analytics=off")).toContain("opt_out_capturing");
+  });
+
+  test("?analytics=on clears an opt-out left by an earlier handoff", () => {
+    const calls = queued("?analytics=on");
+    expect(calls).toContain("clear_opt_in_out_capturing");
+    expect(calls).not.toContain("opt_out_capturing");
+  });
+
+  test("otherwise the web's usual config", () => {
+    expect(webConfig("?utm_source=ios_app").opt_out_capturing_by_default).toBeUndefined();
+    expect(queued("?utm_source=ios_app")).toEqual([]);
+  });
+});

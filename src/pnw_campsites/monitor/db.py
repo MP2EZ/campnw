@@ -104,9 +104,10 @@ class User:
     stripe_customer_id: str = ""
     subscription_id: str = ""
     subscription_expires_at: str = ""
-    # "" = no choice recorded, "granted" or "denied". Set from the app's
-    # consent prompt or the analytics toggle; the server skips its own
-    # PostHog events for "denied" (posthog_client.capture_event).
+    # "" = no choice recorded (the web's opt-out model), "granted",
+    # "denied", or "pending" (the app is asking and has no answer yet). Set
+    # from the app's prompt or an analytics toggle; the server skips its own
+    # PostHog events for "denied" and "pending" (posthog_client).
     analytics_consent: str = ""
 
 
@@ -996,7 +997,9 @@ class WatchDB:
         row = self._conn.execute(
             "SELECT analytics_consent FROM users WHERE id=?", (user_id,)
         ).fetchone()
-        return row is not None and row[0] == "denied"
+        # "pending": the app asked and hasn't had an answer yet. Nothing is
+        # sent before a yes (item 53).
+        return row is not None and row[0] in ("denied", "pending")
 
     def update_user(self, user_id: int, **fields: object) -> User | None:
         allowed = {

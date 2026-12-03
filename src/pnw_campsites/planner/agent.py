@@ -116,6 +116,7 @@ async def chat_stream(
     registry: CampgroundRegistry,
     api_key: str,
     posthog_distinct_id: str | None = None,
+    track: bool = True,
 ) -> AsyncIterator[str]:
     """Stream one conversation turn as SSE-formatted JSON event strings.
 
@@ -134,7 +135,7 @@ async def chat_stream(
         weekday=today.strftime("%A"),
     )
 
-    client = get_anthropic_client(api_key)
+    client = get_anthropic_client(api_key, track=track)
     tool_call_log: list[dict] = []
     current_messages = list(messages)
 

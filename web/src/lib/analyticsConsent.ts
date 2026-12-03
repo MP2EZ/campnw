@@ -8,10 +8,13 @@
 // yet (made while signed out, or its save failed) is the newest and goes to
 // the account; otherwise the account's choice wins, since that's what the
 // server acts on.
+import { Capacitor } from "@capacitor/core";
 import { getPosthog, track } from "../api";
 
 export type Consent = "granted" | "denied" | "pending";
-export type AccountConsent = "" | "granted" | "denied";
+/** "pending": the app is asking and has no answer yet; the server treats
+ * it as no (item 53). */
+export type AccountConsent = "" | "granted" | "denied" | "pending";
 /** "user": changed on this device. "account": adopted from the account. */
 export type ConsentSource = "user" | "account";
 
@@ -92,7 +95,9 @@ export function clearUnsyncedConsent() {
  * choice when the account should save it (an unsaved choice, or the account
  * has none yet); otherwise applies the account's choice and returns null.
  */
-export function reconcileConsent(account: AccountConsent): "granted" | "denied" | null {
+export function reconcileConsent(
+  account: AccountConsent,
+): "granted" | "denied" | "pending" | null {
   const mine = unsynced();
   if (mine) {
     if (mine !== account) return mine;
@@ -100,11 +105,16 @@ export function reconcileConsent(account: AccountConsent): "granted" | "denied" 
     return null;
   }
   const local = getConsent();
-  if (account) {
+  if (account === "granted" || account === "denied") {
     if (local !== account) apply(account === "granted", "account");
     return null;
   }
-  return local === "granted" || local === "denied" ? local : null;
+  if (local === "granted" || local === "denied") return local;
+  // The app hasn't had an answer: tell the account, so the server's own
+  // events wait too. The web's undecided state is its opt-out model, so it
+  // never says this.
+  if (local === "pending" && account === "" && Capacitor.isNativePlatform()) return "pending";
+  return null;
 }
 
 /** PostHog's reset() (on sign-out) also clears the consent choice, which in

@@ -137,6 +137,18 @@ if (!phNative) {
     },
   };
 
+  // The app's upgrade link opens this site in a browser sheet with
+  // ?analytics=off when the person didn't allow analytics in the app: the
+  // site honours that answer too (item 53). Nothing is sent unless they
+  // later opt in here.
+  var handoffOff = /[?&]analytics=off(&|$)/.test(location.search);
+  var handoffOn = /[?&]analytics=on(&|$)/.test(location.search);
+  if (handoffOff) {
+    config.opt_out_capturing_by_default = true;
+    config.disable_session_recording = true;
+    config.advanced_disable_flags = true;
+  }
+
   if (phNative) {
     // No remote code in the app: nothing is fetched as script, and the
     // features that need it (session recording, surveys) are off.
@@ -153,5 +165,10 @@ if (!phNative) {
     return;
   }
   posthog.init(token, config);
+  // Remember the app's answer in this browser sheet's own cookie jar, so
+  // the pages Stripe returns to (no flag) don't track either; a later yes
+  // in the app clears it.
+  if (handoffOff) posthog.opt_out_capturing();
+  else if (handoffOn) posthog.clear_opt_in_out_capturing();
 })();
 })();
