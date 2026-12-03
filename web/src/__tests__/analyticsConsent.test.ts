@@ -20,6 +20,9 @@ const { mockPh, mockTrack } = vi.hoisted(() => {
 });
 
 let posthog: typeof mockPh | undefined = mockPh;
+const shell = vi.hoisted(() => ({ native: false }));
+vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => shell.native } }));
+
 vi.mock("../api", () => ({
   getPosthog: () => posthog,
   track: (...a: unknown[]) => mockTrack(...a),
@@ -41,6 +44,7 @@ describe("analyticsConsent", () => {
     posthog = mockPh;
     mockPh.__set("pending");
     localStorage.clear();
+    shell.native = false;
   });
 
   test("reads PostHog's explicit status", () => {
@@ -162,6 +166,30 @@ describe("analyticsConsent", () => {
       setConsent(false, "account");
       clearUnsyncedConsent();
       expect(reconcileConsent("granted")).toBeNull();
+    });
+  });
+
+  describe("an app that hasn't had an answer yet (item 53)", () => {
+    test("the app tells the account it's still asking, so the server waits", () => {
+      shell.native = true;
+      expect(reconcileConsent("")).toBe("pending");
+    });
+
+    test("the web never does: undecided there means the opt-out model", () => {
+      expect(reconcileConsent("")).toBeNull();
+    });
+
+    test("an account marked pending is no choice: the device's answer goes up", () => {
+      shell.native = true;
+      mockPh.__set("granted");
+      expect(reconcileConsent("pending")).toBe("granted");
+    });
+
+    test("pending on both: nothing to save, nothing applied", () => {
+      shell.native = true;
+      expect(reconcileConsent("pending")).toBeNull();
+      expect(mockPh.opt_in_capturing).not.toHaveBeenCalled();
+      expect(mockPh.opt_out_capturing).not.toHaveBeenCalled();
     });
   });
 

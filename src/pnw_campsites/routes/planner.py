@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.responses import Response
 
 from pnw_campsites import billing
-from pnw_campsites.posthog_client import analytics_distinct_id
+from pnw_campsites.posthog_client import analytics_distinct_id, llm_tracking_allowed
 from pnw_campsites.routes.deps import (
     check_ip_quota,
     get_client_ip,
@@ -178,6 +178,7 @@ async def plan_chat_stream(body: PlanChatRequest, request: Request, response: Re
         async for event_json in chat_stream(
             msgs, engine, registry, api_key,
             posthog_distinct_id=ph_distinct_id,
+            track=llm_tracking_allowed(user_id),
         ):
             yield f"data: {event_json}\n\n"
         yield "data: [DONE]\n\n"

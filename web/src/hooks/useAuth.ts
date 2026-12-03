@@ -66,11 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // The account keeps the analytics choice so the server can honour it
   // (item 14). Best effort: a failed save stays marked unsaved on this
   // device and is sent again on the next profile load.
-  const saveConsent = useCallback(async (consent: "granted" | "denied") => {
+  const saveConsent = useCallback(async (consent: "granted" | "denied" | "pending") => {
     const forUser = userRef.current?.id;
     try {
       const u = await updateProfile({ analytics_consent: consent });
-      markConsentSaved(consent);
+      if (consent !== "pending") markConsentSaved(consent);
       // Signed out (or switched account) while the save was in flight.
       if (userRef.current?.id === forUser) setUser(u);
     } catch {

@@ -175,6 +175,9 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       url.searchParams.set("utm_source", "ios_app");
       url.searchParams.set("utm_medium", "native_handoff");
       if (distinctId) url.searchParams.set("ph_distinct_id", distinctId);
+      // Said no (or not yet) in the app: the pricing page in the browser
+      // sheet doesn't track either (item 53; posthog-init.js reads this).
+      else url.searchParams.set("analytics", "off");
       await Browser.open({ url: url.toString() });
       return;
     }

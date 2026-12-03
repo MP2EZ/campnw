@@ -40,7 +40,7 @@ class UpdateProfileRequest(BaseModel):
     recommendations_enabled: bool | None = None
     preferred_tags: list[str] | None = None
     onboarding_complete: bool | None = None
-    analytics_consent: Literal["granted", "denied"] | None = None
+    analytics_consent: Literal["granted", "denied", "pending"] | None = None
 
 
 # ---------------------------------------------------------------------------

@@ -49,6 +49,13 @@ def _analytics_denied(distinct_id: str) -> bool:
         return True
 
 
+def llm_tracking_allowed(user_id: int | None) -> bool:
+    """Whether this request's LLM call may be traced in PostHog at all. A
+    user who declined (or hasn't answered) gets the untracked client: even
+    an anonymous, privacy-mode trace is usage data (item 53)."""
+    return user_id is None or not _analytics_denied(str(user_id))
+
+
 def analytics_distinct_id(user_id: int | None) -> str | None:
     """The distinct id for LLM traces: the user's, unless they declined.
 
@@ -145,21 +152,42 @@ HAIKU_MODEL = "claude-haiku-4-5-20251001"
 SONNET_MODEL = "claude-sonnet-4-20250514"
 
 
-def get_anthropic_client(api_key: str):
-    """Return an AsyncAnthropic wrapped for PostHog LLM observability.
+class _UntrackedMessages:
+    def __init__(self, messages):
+        self._messages = messages
 
-    Falls back to the plain SDK when the PostHog integration is unavailable —
-    `posthog.ai` is an optional extra, and PostHog raises ValueError when it is
-    installed but not configured.
+    def create(self, **kwargs):
+        clean = {k: v for k, v in kwargs.items() if not k.startswith("posthog_")}
+        return self._messages.create(**clean)
+
+
+class _UntrackedAnthropic:
+    """The plain Anthropic SDK behind the same call shape as PostHog's
+    wrapper: callers pass posthog_* options either way, and they are
+    dropped here (the plain SDK rejects unknown arguments)."""
+
+    def __init__(self, client):
+        self._client = client
+        self.messages = _UntrackedMessages(client.messages)
+
+
+def get_anthropic_client(api_key: str, track: bool = True):
+    """Return an AsyncAnthropic wrapped for PostHog LLM observability, or
+    the untracked client when `track` is False (a user who declined
+    analytics) or the PostHog integration is unavailable: `posthog.ai` is
+    an optional extra, and PostHog raises ValueError when it is installed
+    but not configured.
     """
-    try:
-        from posthog.ai.anthropic import AsyncAnthropic
+    if track:
+        try:
+            from posthog.ai.anthropic import AsyncAnthropic
 
-        return AsyncAnthropic(api_key=api_key, posthog_client=get_posthog_client())
-    except (ImportError, ValueError):
-        import anthropic
+            return AsyncAnthropic(api_key=api_key, posthog_client=get_posthog_client())
+        except (ImportError, ValueError):
+            pass
+    import anthropic
 
-        return anthropic.AsyncAnthropic(api_key=api_key)
+    return _UntrackedAnthropic(anthropic.AsyncAnthropic(api_key=api_key))
 
 
 def get_sync_anthropic_client(api_key: str):
