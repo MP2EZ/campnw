@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EMAIL_NOT_CONFIRMED, useAuth } from "../hooks/useAuth";
 import { track } from "../api";
+import { isNetworkError, OFFLINE_MESSAGE } from "../lib/network";
 
 export function AuthModal({
   open,
@@ -103,7 +104,12 @@ export function AuthModal({
               ? "network"
               : "other",
       });
-      setError(message);
+      // Supabase passes the WebView's "Load failed" through (item 19).
+      setError(
+        isNetworkError(err) || /load failed|failed to fetch|network/i.test(message)
+          ? OFFLINE_MESSAGE
+          : message,
+      );
     } finally {
       setSubmitting(false);
     }

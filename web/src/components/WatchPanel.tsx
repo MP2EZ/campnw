@@ -11,6 +11,7 @@ import { usePushNotifications } from "../hooks/usePushNotifications";
 import { openAppSettings } from "../lib/nativePush";
 import { PollDashboard } from "./PollDashboard";
 import { ShareButton } from "./ShareButton";
+import { onReconnect } from "../lib/network";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -134,6 +135,12 @@ export function WatchlistBody({
   useEffect(() => {
     if (active) refresh();
   }, [active, refresh]);
+
+  // A failed load tries again when the connection returns (item 19).
+  useEffect(() => {
+    if (!active || !loadFailed) return;
+    return onReconnect(() => void refresh());
+  }, [active, loadFailed, refresh]);
 
   // An alert arrived while the app is open: show the watchlist as it is now.
   useEffect(() => {

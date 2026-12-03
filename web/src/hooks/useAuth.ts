@@ -12,6 +12,7 @@ import {
   reconcileConsent,
   resetAnalyticsKeepingConsent,
 } from "../lib/analyticsConsent";
+import { onReconnect } from "../lib/network";
 
 interface AuthContextValue {
   user: UserData | null;
@@ -82,20 +83,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (toSave) void saveConsent(toSave);
   }, [saveConsent]);
 
+  const profileFailedRef = useRef(false);
+  // Bumped on sign-out: a profile load that started before it must not put
+  // the user back on screen when it lands (item 19).
+  const signOutGenRef = useRef(0);
+
   const refresh = useCallback(async () => {
+    const gen = signOutGenRef.current;
     try {
       const u = await getMe();
+      if (gen !== signOutGenRef.current) return;
+      profileFailedRef.current = false;
       setUser(u);
       if (u) {
         syncConsent(u);
         identifyUser(u);
       }
     } catch {
-      setUser(null);
+      // A server error or no connection, not a sign-out: keep whoever is
+      // signed in and load again when the connection returns (item 19).
+      profileFailedRef.current = true;
     } finally {
       setLoading(false);
     }
   }, [identifyUser, syncConsent]);
+
+  useEffect(() => onReconnect(() => {
+    if (profileFailedRef.current) void refresh();
+  }), [refresh]);
 
   // A choice made on this device goes to the account. Saying yes after
   // signing in also identifies now: identify() is skipped while opted out.
@@ -123,18 +138,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let mounted = true;
 
     const applySession = async (session: { access_token: string } | null) => {
+      const gen = signOutGenRef.current;
       if (!mounted) return;
       if (session) {
         try {
           const u = await getMe();
-          if (!mounted) return;
+          if (!mounted || gen !== signOutGenRef.current) return;
+          profileFailedRef.current = false;
           setUser(u);
           if (u) {
             syncConsent(u);
             identifyUser(u);
           }
         } catch {
-          if (mounted) setUser(null);
+          // Every auth event lands here, the hourly token refresh included:
+          // a deploy's 5xx, a 429 or a dropped connection must not look like
+          // a sign-out (item 19). Kept user; retried on reconnect.
+          profileFailedRef.current = true;
         }
       } else {
         setUser(null);
@@ -215,6 +235,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const handleLogout = useCallback(async () => {
+    signOutGenRef.current += 1;
+    profileFailedRef.current = false;
     // A shared device must not keep this user's alerts or planner chat.
     await unregisterPushDevice();
     for (const key of Object.keys(localStorage)) {

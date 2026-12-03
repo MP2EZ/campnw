@@ -9,6 +9,7 @@ import type {
   CampgroundResult, SearchParams, SearchResponse, SearchWarning,
   DiagnosisEvent, SearchTiming, UserData,
 } from "../api";
+import { friendlyError, onReconnect } from "../lib/network";
 
 /**
  * Read a SearchParams back out of the query string (the inverse of what
@@ -93,6 +94,8 @@ export interface UseSearchReturn {
   /** Re-run the current search with a higher `limit` to check more campgrounds. */
   checkRest: (limit: number) => void;
   resetSearch: () => void;
+  /** Runs the last search again (item 19). */
+  retrySearch: () => void;
 }
 
 export function useSearch(user: UserData | null): UseSearchReturn {
@@ -315,7 +318,8 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       },
       (err) => {
         if (!current()) return;
-        setError(err.message);
+        // Not the WebView's "Load failed" (item 19).
+        setError(friendlyError(err, "Couldn't finish that search."));
         setLoading(false);
         searchAbortRef.current = null;
         track("search_failed", {
@@ -427,8 +431,24 @@ export function useSearch(user: UserData | null): UseSearchReturn {
     }
   }, [handleSearch]);
 
+  // Run the failed search again: from the error's Try again, or by itself
+  // when the connection returns. Always fresh: availability is never shown
+  // from a cache as current (item 19).
+  const retrySearch = useCallback(() => {
+    if (lastSearchParams.current) handleSearch(lastSearchParams.current, lastSearchMode.current);
+  }, [handleSearch]);
+  useEffect(() => {
+    if (!error) return;
+    // Only where the error is showing: from another page a retry would
+    // rewrite that page's URL and report a search nobody started.
+    return onReconnect(() => {
+      if (window.location.pathname === "/") retrySearch();
+    });
+  }, [error, retrySearch]);
+
   return {
     searchId: searchIdRef.current,
+    retrySearch,
     results,
     loading,
     error,
@@ -450,6 +470,8 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       setLoading(false);
       setResults(null);
       setLiveAnnouncement("");
+      // Or a reconnect would rerun the search that was just cleared.
+      setError(null);
     }, []),
   };
 }

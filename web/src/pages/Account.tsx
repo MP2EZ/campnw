@@ -28,7 +28,7 @@ export default function Account({
   onThemeChange: (pref: ThemePref) => void;
 }) {
   const { user, logout, updateProfile } = useAuth();
-  const { isPro, status, openPortal, startCheckout } = useBilling();
+  const { isPro, status, failed: billingFailed, openPortal, startCheckout } = useBilling();
   const native = Capacitor.isNativePlatform();
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -184,7 +184,8 @@ export default function Account({
           <h2 className="account-group-title">Plan</h2>
           <div className="account-group">
             <div className="account-row account-row--static">
-              {isPro ? "Pro" : "Free"}
+              {/* Not "Free" for a paying user whose plan didn't load (item 19). */}
+              {!status && billingFailed ? "Couldn't load your plan" : isPro ? "Pro" : "Free"}
               {isPro && status?.subscription_expires_at && (
                 <span className="account-row-detail">
                   until {new Date(status.subscription_expires_at).toLocaleDateString()}
