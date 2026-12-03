@@ -141,7 +141,9 @@ if (!phNative) {
   // ?analytics=off when the person didn't allow analytics in the app: the
   // site honours that answer too (item 53). Nothing is sent unless they
   // later opt in here.
-  if (/[?&]analytics=off(&|$)/.test(location.search)) {
+  var handoffOff = /[?&]analytics=off(&|$)/.test(location.search);
+  var handoffOn = /[?&]analytics=on(&|$)/.test(location.search);
+  if (handoffOff) {
     config.opt_out_capturing_by_default = true;
     config.disable_session_recording = true;
     config.advanced_disable_flags = true;
@@ -163,5 +165,10 @@ if (!phNative) {
     return;
   }
   posthog.init(token, config);
+  // Remember the app's answer in this browser sheet's own cookie jar, so
+  // the pages Stripe returns to (no flag) don't track either; a later yes
+  // in the app clears it.
+  if (handoffOff) posthog.opt_out_capturing();
+  else if (handoffOn) posthog.clear_opt_in_out_capturing();
 })();
 })();

@@ -128,6 +128,38 @@ async def _prune_history() -> None:
         _poll_logger.info("Pruned %d availability history row(s)", removed)
 
 
+async def _enrich_poll_results(results) -> None:
+    """Add LLM context to each alert (3s timeout, plain fallback). A watch
+    owner who declined analytics gets no PostHog trace (item 53)."""
+    from pnw_campsites.enrichment import notifications
+    from pnw_campsites.posthog_client import llm_tracking_allowed
+
+    for result in results:
+        if result.has_changes and (
+            result.watch.notification_channel or result.watch.notify_topic
+        ):
+            all_dates: list[str] = []
+            for change in result.changes:
+                all_dates.extend(change.new_dates)
+            try:
+                msg = await asyncio.wait_for(
+                    notifications.enrich_notification(
+                        result.watch.name,
+                        len(result.changes),
+                        sorted(set(all_dates)),
+                        track=llm_tracking_allowed(result.watch.user_id),
+                    ),
+                    timeout=3.0,
+                )
+            except Exception:
+                msg = (
+                    f"{result.watch.name}: "
+                    f"{len(result.changes)} site(s) available"
+                )
+            for change in result.changes:
+                change.context_message = msg
+
+
 async def _poll_tranche(
     tranche: int | None = None,
     tier_filter: str = "all",
@@ -153,32 +185,7 @@ async def _poll_tranche(
         oregon=_engine.oregon if _engine else None,
     )
 
-    # Enrich notifications with LLM context (fire-and-forget, 3s timeout)
-    from pnw_campsites.enrichment.notifications import enrich_notification
-
-    for result in results:
-        if result.has_changes and (
-            result.watch.notification_channel or result.watch.notify_topic
-        ):
-            all_dates: list[str] = []
-            for change in result.changes:
-                all_dates.extend(change.new_dates)
-            try:
-                msg = await asyncio.wait_for(
-                    enrich_notification(
-                        result.watch.name,
-                        len(result.changes),
-                        sorted(set(all_dates)),
-                    ),
-                    timeout=3.0,
-                )
-            except Exception:
-                msg = (
-                    f"{result.watch.name}: "
-                    f"{len(result.changes)} site(s) available"
-                )
-            for change in result.changes:
-                change.context_message = msg
+    await _enrich_poll_results(results)
 
     from pnw_campsites.monitor import notify as notify_mod
 

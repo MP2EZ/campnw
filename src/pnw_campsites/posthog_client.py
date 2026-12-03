@@ -160,6 +160,9 @@ class _UntrackedMessages:
         clean = {k: v for k, v in kwargs.items() if not k.startswith("posthog_")}
         return self._messages.create(**clean)
 
+    def __getattr__(self, name):
+        return getattr(self._messages, name)
+
 
 class _UntrackedAnthropic:
     """The plain Anthropic SDK behind the same call shape as PostHog's
@@ -169,6 +172,9 @@ class _UntrackedAnthropic:
     def __init__(self, client):
         self._client = client
         self.messages = _UntrackedMessages(client.messages)
+
+    def __getattr__(self, name):
+        return getattr(self._client, name)
 
 
 def get_anthropic_client(api_key: str, track: bool = True):

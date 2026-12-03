@@ -211,3 +211,50 @@ class TestUntrackedLlmClient:
     def test_get_anthropic_client_untracked(self):
         client = phmod.get_anthropic_client("sk-test", track=False)
         assert isinstance(client, phmod._UntrackedAnthropic)
+
+
+class TestPendingNeverOverwritesAnswer:
+    """Item 53 review: a late "pending" PATCH can't undo an answer."""
+
+    @pytest.mark.parametrize("answer", ["granted", "denied"])
+    def test_pending_after_answer_is_ignored(self, api_client: TestClient, answer: str):
+        _, headers = signup_and_auth(api_client, f"po-{answer}@test.com")
+        api_client.patch("/api/auth/me", json={"analytics_consent": answer}, headers=headers)
+        resp = api_client.patch(
+            "/api/auth/me", json={"analytics_consent": "pending"}, headers=headers,
+        )
+        assert resp.status_code == 200
+        assert resp.json()["user"]["analytics_consent"] == answer
+
+    def test_pending_on_a_fresh_account_is_stored(self, api_client: TestClient):
+        _, headers = signup_and_auth(api_client, "po-new@test.com")
+        resp = api_client.patch(
+            "/api/auth/me", json={"analytics_consent": "pending"}, headers=headers,
+        )
+        assert resp.json()["user"]["analytics_consent"] == "pending"
+
+
+class TestPollerHonoursConsent:
+    async def test_alert_text_untracked_for_declined_owner(self, watch_db: WatchDB):
+        from pnw_campsites.monitor.db import Watch
+
+        user = _user(watch_db, "poll1")
+        watch_db.update_user(user.id, analytics_consent="denied")
+        watch = watch_db.add_watch(Watch(
+            facility_id="1", name="Camp", start_date="2026-06-01",
+            end_date="2026-06-30", user_id=user.id, notify_topic="t",
+        ))
+        result = MagicMock(has_changes=True, watch=watch)
+        result.changes = [MagicMock(new_dates=["2026-06-10"])]
+        seen = {}
+
+        async def fake_enrich(name, count, dates, api_key=None, track=True):
+            seen["track"] = track
+            return "msg"
+
+        with (
+            patch.object(api_module, "_watch_db", watch_db),
+            patch("pnw_campsites.enrichment.notifications.enrich_notification", fake_enrich),
+        ):
+            await api_module._enrich_poll_results([result])
+        assert seen["track"] is False
