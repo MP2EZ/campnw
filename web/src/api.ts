@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "./lib/supabase";
+import { ApiError } from "./lib/network";
 
 // Native (Capacitor) builds load from capacitor://localhost, so relative
 // URLs would resolve against the local bundle. Point them at production.
@@ -94,7 +95,8 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await authFetch(url, init);
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));
-    throw new Error(
+    throw new ApiError(
+      resp.status,
       (body as { detail?: string }).detail || `Request failed: ${resp.status}`,
     );
   }
@@ -672,9 +674,12 @@ export interface Recommendation {
   reason: string;
 }
 
+/** null when signed out (401/403/404). A server error throws, so a deploy
+ * or a dropped connection doesn't read as a sign-out (item 19). */
 export async function getMe(): Promise<UserData | null> {
   const resp = await authFetch(`${API_BASE}/api/auth/me`);
-  if (!resp.ok) return null;
+  if ([401, 403, 404].includes(resp.status)) return null;
+  if (!resp.ok) throw new ApiError(resp.status, `Request failed: ${resp.status}`);
   const data = await resp.json();
   return data.user;
 }

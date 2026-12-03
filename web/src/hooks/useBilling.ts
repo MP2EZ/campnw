@@ -22,6 +22,7 @@ import {
 import { pollUntilChanged } from "../lib/pollUntilChanged";
 import { useAuth } from "./useAuth";
 import { getConsent } from "../lib/analyticsConsent";
+import { onReconnect } from "../lib/network";
 
 interface BillingContextValue {
   status: BillingStatus | null;
@@ -56,21 +57,12 @@ function stripBillingParam(params: URLSearchParams) {
   );
 }
 
-const FREE_FALLBACK: BillingStatus = {
-  subscription_status: "free",
-  subscription_expires_at: "",
-  has_stripe_customer: false,
-  is_pro: false,
-  watch_limit: 3,
-  planner_session_limit: 3,
-  configured: false,
-};
-
 export function BillingProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id;
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const apply = useCallback((s: BillingStatus) => {
     setStatus(s);
@@ -86,10 +78,13 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     try {
       const s = await getBillingStatus();
       apply(s);
+      setFailed(false);
       return s;
     } catch {
-      // Endpoint unreachable — render as if free-tier so UI doesn't break.
-      setStatus(FREE_FALLBACK);
+      // Unreachable or failing: keep what we last knew. Falling back to Free
+      // showed a paying user "7 of 3 watches · Upgrade to Pro" (item 19).
+      // Loaded again when the connection returns.
+      setFailed(true);
       return null;
     } finally {
       setLoading(false);
@@ -99,6 +94,11 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     await load();
   }, [load]);
+
+  useEffect(() => {
+    if (!failed) return;
+    return onReconnect(() => void load());
+  }, [failed, load]);
 
   // Initial fetch and re-fetch on auth state change (login/logout flips
   // the relevant subscription_status on the user record).
@@ -196,7 +196,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     status,
     loading,
     isPro: status?.is_pro ?? false,
-    watchLimit: status ? status.watch_limit : 3,
+    // Unknown after a failed load: no "N of 3" a Pro user doesn't have.
+    watchLimit: status ? status.watch_limit : failed ? null : 3,
     refresh,
     startCheckout: handleStartCheckout,
     openPortal: handleOpenPortal,

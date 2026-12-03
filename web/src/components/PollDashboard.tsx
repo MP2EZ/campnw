@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getPollStatus } from "../api";
 import type { PollStatus } from "../api";
+import { onReconnect } from "../lib/network";
 
 function relativeTime(isoString: string | null): string {
   if (!isoString) return "never";
@@ -38,26 +39,44 @@ function futureRelative(isoString: string | null): string {
 export function PollDashboard({ open }: { open: boolean }) {
   const [status, setStatus] = useState<PollStatus | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
 
     let cancelled = false;
 
+    // A dropped connection used to leave "Loading…" up for good (item 19).
     const load = async () => {
       setLoading(true);
-      const data = await getPollStatus();
-      if (!cancelled) {
-        setStatus(data);
-        setLoading(false);
+      try {
+        const data = await getPollStatus();
+        if (!cancelled) {
+          setStatus(data);
+          setFailed(false);
+        }
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
 
     load();
+    const off = onReconnect(load);
     return () => {
       cancelled = true;
+      off();
     };
   }, [open]);
+
+  if (failed && !status) {
+    return (
+      <div className="poll-dashboard poll-dashboard--loading">
+        <p className="poll-dashboard-placeholder">Couldn't load poll status.</p>
+      </div>
+    );
+  }
 
   if (loading && !status) {
     return (

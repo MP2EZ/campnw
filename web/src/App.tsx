@@ -10,6 +10,7 @@ import { PushAlertSheet } from "./components/PushAlertSheet";
 import { usePendingAlert } from "./lib/pushAlerts";
 import { useNativePushSync } from "./hooks/useNativePushSync";
 import { OnboardingModal } from "./components/OnboardingModal";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { AnalyticsConsentPrompt } from "./components/AnalyticsConsentPrompt";
 const AuthModal = lazy(() => import("./components/AuthModal").then(m => ({ default: m.AuthModal })));
 const ShortcutHelpModal = lazy(() => import("./components/ShortcutHelpModal").then(m => ({ default: m.ShortcutHelpModal })));
@@ -132,6 +133,7 @@ export default function App() {
     results, loading, error, searchDates, sourceFilter, filteredResults,
     activeSearchParams, liveAnnouncement,
     maxResults, completedAt, handleSearch, checkRest, resetSearch, searchId,
+    retrySearch,
   } = useSearch(user ?? null);
 
   const [watchPanelOpen, setWatchPanelOpen] = useState(false);
@@ -459,6 +461,7 @@ export default function App() {
           skip link above resolved to two elements on some routes and none on
           others. */}
       <main id="main-content">
+      <OfflineBanner />
       <Routes>
         <Route path="/plan" element={<TripPlanner />} />
         <Route path="/map" element={<MapView />} />
@@ -510,7 +513,14 @@ export default function App() {
 
       {user?.recommendations_enabled && <RecommendationRow onSearch={handleSearch} />}
 
-      {error && <div className="error-banner" role="alert">{error}</div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}{" "}
+          <button type="button" className="error-banner-retry" onClick={retrySearch}>
+            Try again
+          </button>
+        </div>
+      )}
 
       {results && (
         <Suspense fallback={null}>

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getTrip, updateTrip, deleteTrip, removeCampgroundFromTrip } from "../api";
 import type { TripData, TripCampground } from "../api";
 import { useAuth } from "../hooks/useAuth";
 import { SOURCE_LABELS } from "../lib/sources";
 import { ShareButton } from "../components/ShareButton";
+import { ApiError, friendlyError, onReconnect } from "../lib/network";
 
 export default function TripDetail() {
   const { tripId } = useParams<{ tripId: string }>();
@@ -17,13 +18,33 @@ export default function TripDetail() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!tripId || !user) return;
+  // Only a 404 is "not found"; anything else is a failed load with a
+  // retry (item 19).
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    if (!tripId) return;
     getTrip(Number(tripId))
-      .then(setTrip)
-      .catch(() => setTrip(null))
+      .then((t) => { setTrip(t); setLoadError(null); })
+      .catch((e) => {
+        setTrip(null);
+        setLoadError(
+          e instanceof ApiError && e.status === 404
+            ? null
+            : friendlyError(e, "Couldn't load this trip."),
+        );
+      })
       .finally(() => setLoading(false));
-  }, [tripId, user]);
+  }, [tripId]);
+
+  useEffect(() => {
+    if (!user) return;
+    load();
+  }, [user, load]);
+
+  useEffect(() => {
+    if (!user || !loadError) return;
+    return onReconnect(load);
+  }, [user, loadError, load]);
 
   const handleSaveName = async () => {
     if (!trip || !editName.trim()) return;
@@ -72,6 +93,17 @@ export default function TripDetail() {
 
   if (loading) {
     return <div className="trip-detail"><p>Loading...</p></div>;
+  }
+
+  if (!trip && loadError) {
+    return (
+      <div className="trip-detail">
+        <div className="error-banner" role="alert">
+          {loadError}{" "}
+          <button type="button" className="error-banner-retry" onClick={load}>Try again</button>
+        </div>
+      </div>
+    );
   }
 
   if (!trip) {

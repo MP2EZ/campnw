@@ -119,3 +119,15 @@ describe("PollDashboard", () => {
     expect(container.innerHTML).toBe("");
   });
 });
+
+describe("PollDashboard offline (item 19)", () => {
+  test("a failed load stops saying Loading and recovers on reconnect", async () => {
+    vi.mocked(getPollStatus).mockRejectedValueOnce(new TypeError("Load failed"));
+    render(<PollDashboard open />);
+    expect(await screen.findByText(/couldn't load poll status/i)).toBeInTheDocument();
+    vi.mocked(getPollStatus).mockResolvedValueOnce(MOCK_STATUS);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(screen.getByText("Poll status")).toBeInTheDocument());
+  });
+});
+

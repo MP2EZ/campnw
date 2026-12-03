@@ -194,26 +194,34 @@ describe("useBilling", () => {
     vi.resetModules();
   });
 
-  test("provider falls back to free shape when /api/billing/status fails", async () => {
+  // Item 19: falling back to Free showed a paying user "7 of 3 watches ·
+  // Upgrade to Pro" until the user id changed.
+  test("a failed status load shows no limit, then loads on reconnect", async () => {
     vi.doMock("../hooks/useAuth", () => ({
       useAuth: () => ({ user: null, loading: false }),
     }));
-    globalThis.fetch = vi.fn().mockRejectedValue(new Error("offline"));
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Load failed"));
 
     const { BillingProvider, useBilling } = await import("../hooks/useBilling");
-
     const Probe = limitProbe(useBilling);
-
     render(
       <BillingProvider>
         <Probe />
       </BillingProvider>,
     );
-
     await waitFor(() => {
-      expect(screen.getByTestId("probe")).toHaveTextContent(
-        "pro:false limit:3",
-      );
+      expect(screen.getByTestId("probe")).toHaveTextContent("pro:false limit:null");
+    });
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        subscription_status: "pro", subscription_expires_at: "", has_stripe_customer: true,
+        is_pro: true, watch_limit: null, planner_session_limit: 100, configured: true,
+      }), { status: 200 }),
+    );
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => {
+      expect(screen.getByTestId("probe")).toHaveTextContent("pro:true limit:null");
     });
   });
 
