@@ -79,4 +79,44 @@ describe("ShareButton", () => {
     fireEvent.click(screen.getByText("Share"));
     expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't copy/i);
   });
+
+  test("a dismissed share sheet isn't counted as a share", async () => {
+    state.native = true;
+    state.shareUrl.mockResolvedValueOnce(false);
+    const { track } = await import("../api");
+    render(<ShareButton tripId={5} />);
+    fireEvent.click(screen.getByText("Share"));
+    await waitFor(() => expect(state.shareUrl).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Share" })).toBeEnabled());
+    expect(vi.mocked(track)).not.toHaveBeenCalled();
+  });
+
+  test("app: a share sheet that won't open says so", async () => {
+    state.native = true;
+    state.shareUrl.mockRejectedValueOnce(new Error("busy"));
+    render(<ShareButton tripId={5} />);
+    fireEvent.click(screen.getByText("Share"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't open sharing/i);
+  });
+
+  test("Safari: the copy starts inside the tap, with the link to follow", async () => {
+    // Safari only allows clipboard writes during the gesture; awaiting the
+    // network first made every copy fail there.
+    const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
+      const blob = await items[0].data["text/plain"];
+      expect(await blob.text()).toContain("/shared/abc-123-def");
+    });
+    class FakeClipboardItem { constructor(public data: Record<string, Promise<Blob>>) {} }
+    vi.stubGlobal("ClipboardItem", FakeClipboardItem);
+    Object.assign(navigator.clipboard, { write });
+    let resolveLink: (v: { uuid: string; expires_at: string }) => void = () => {};
+    vi.mocked(createShareLink).mockReturnValue(new Promise((r) => { resolveLink = r; }));
+    render(<ShareButton watchId={1} />);
+    fireEvent.click(screen.getByText("Share"));
+    expect(write).toHaveBeenCalledTimes(1); // before the link exists
+    resolveLink({ uuid: "abc-123-def", expires_at: "" });
+    expect(await screen.findByText("Link copied")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+    Object.assign(navigator.clipboard, { write: undefined });
+  });
 });

@@ -34,9 +34,11 @@ def _seed(db: WatchDB) -> int:
         display_name="Camper", supabase_id="sb-123",
     ))
     uid = user.id
+    db.update_user(uid, stripe_customer_id="cus_secret", subscription_id="sub_secret")
     watch = db.add_watch(Watch(
         facility_id="232465", name="Ohanapecosh", start_date="2026-06-01",
-        end_date="2026-06-30", user_id=uid,
+        end_date="2026-06-30", user_id=uid, days_of_week="fri,sat",
+        notify_topic="secret-ntfy-topic", session_token="anon-token",
     ))
     db.log_notification(watch.id, "push", "sent", changes_count=2)
     db.save_search(uid, json.dumps({"state": "WA"}), result_count=3)
@@ -51,8 +53,10 @@ def _seed(db: WatchDB) -> int:
 
 
 def test_every_owned_table_is_exported(watch_db: WatchDB):
-    """A new table with a user_id must be added to the export (or this
-    test's EXCLUDED list, with a reason)."""
+    """A new table with a user_id or created_by must be added to the export.
+    (Tables reached through a watch or trip, like trip_campgrounds and
+    notification_log, are exported under their parent; snapshots hold
+    campground availability, not the person's data.)"""
     uid = _seed(watch_db)
     export = watch_db.get_user_export(uid)
     owned = _tables_with_owner(watch_db) - {"users"}
@@ -82,7 +86,10 @@ def test_profile_has_preferences_and_plan(watch_db: WatchDB):
 def test_no_secrets_or_internal_ids(watch_db: WatchDB):
     uid = _seed(watch_db)
     text = json.dumps(watch_db.get_user_export(uid))
-    for secret in ("secret-hash", "sb-123", "auth-secret", "p256dh-key", "apns-device-token"):
+    for secret in (
+        "secret-hash", "sb-123", "auth-secret", "p256dh-key", "apns-device-token",
+        "cus_secret", "sub_secret", "secret-ntfy-topic", "anon-token",
+    ):
         assert secret not in text
     assert "password_hash" not in text
 
@@ -95,3 +102,27 @@ def test_other_users_rows_stay_out(watch_db: WatchDB):
     export = watch_db.get_user_export(uid)
     assert [t["name"] for t in export["trips"]] == ["Rainier weekend"]
     assert len(export["subscription_events"]) == 1
+
+
+def test_every_users_column_is_classified(watch_db: WatchDB):
+    """A new users column must be listed as exported or withheld, so a new
+    secret can't slip into exports by default."""
+    cols = {r[1] for r in watch_db._conn.execute("PRAGMA table_info(users)")}
+    assert cols == WatchDB._EXPORT_USER_FIELDS | WatchDB._EXPORT_SKIP_USER
+
+
+def test_watches_export_every_setting(watch_db: WatchDB):
+    uid = _seed(watch_db)
+    watch = watch_db.get_user_export(uid)["watches"][0]
+    for key in ("days_of_week", "booking_system", "notification_channel", "site_types"):
+        assert key in watch
+    assert "fri,sat" in watch["days_of_week"]
+    assert watch["enabled"] is True
+
+
+def test_live_share_links_leave_out_their_key(watch_db: WatchDB):
+    """The uuid opens the shared page; an export shouldn't hand it on."""
+    uid = _seed(watch_db)
+    link = watch_db.get_user_export(uid)["shared_links"][0]
+    assert "uuid" not in link
+    assert link["trip_id"]

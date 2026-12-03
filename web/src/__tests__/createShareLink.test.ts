@@ -28,4 +28,11 @@ describe("createShareLink", () => {
     respond(status, { detail: "nope" });
     await expect(createShareLink({ watch_id: 1 })).rejects.toThrow("Couldn't create a share link.");
   });
+
+  test("offline: a readable message, not the WebView's \"Load failed\"", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Load failed"); }));
+    await expect(createShareLink({ watch_id: 1 })).rejects.toThrow(
+      "Couldn't reach Campable. Check your connection and try again.",
+    );
+  });
 });

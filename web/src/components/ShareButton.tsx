@@ -8,44 +8,62 @@ interface ShareButtonProps {
   tripId?: number;
 }
 
+const LINK_FAILED = "Couldn't create a share link.";
+
+/** Copies the link on the web. Safari only allows a clipboard write during
+ * the tap, so the write starts now with the link still on its way. */
+async function copyWhenReady(link: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        "text/plain": link.then((url) => new Blob([url], { type: "text/plain" })),
+      }),
+    ]);
+  } else {
+    await navigator.clipboard.writeText(await link);
+  }
+}
+
 export function ShareButton({ watchId, tripId }: ShareButtonProps) {
   const [status, setStatus] = useState<"idle" | "copying" | "copied">("idle");
   const [error, setError] = useState<string | null>(null);
   const native = Capacitor.isNativePlatform();
+  const type = watchId ? "watch" : "trip";
 
   const handleShare = async () => {
     setStatus("copying");
     setError(null);
-    let url: string;
-    try {
-      const { uuid } = await createShareLink({
-        watch_id: watchId,
-        trip_id: tripId,
-      });
-      // The app's own origin is capacitor://localhost: share the site's link.
-      const origin = native ? "https://campable.co" : window.location.origin;
-      url = `${origin}/shared/${uuid}`;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't create a share link.");
-      setStatus("idle");
-      return;
-    }
-    const type = watchId ? "watch" : "trip";
+    // The app's own origin is capacitor://localhost: share the site's link.
+    const origin = native ? "https://campable.co" : window.location.origin;
+    const link = createShareLink({ watch_id: watchId, trip_id: tripId })
+      .then(({ uuid }) => `${origin}/shared/${uuid}`);
+    const linkError = link.then(
+      () => null,
+      (e: unknown) => (e instanceof Error ? e.message : LINK_FAILED),
+    );
+
     if (native) {
       // The iOS share sheet is its own confirmation (item 18).
-      try {
-        await shareUrl(url);
-        track("share_link_created", { type, via: "share_sheet" });
-      } catch {
-        setError("Couldn't open sharing. Try again.");
+      const failed = await linkError;
+      if (failed) {
+        setError(failed);
+      } else {
+        try {
+          if (await shareUrl(await link)) {
+            track("share_link_created", { type, via: "share_sheet" });
+          }
+        } catch {
+          setError("Couldn't open sharing. Try again.");
+        }
       }
       setStatus("idle");
       return;
     }
+
     try {
-      await navigator.clipboard.writeText(url);
+      await copyWhenReady(link);
     } catch {
-      setError("Couldn't copy the link. Try again.");
+      setError((await linkError) ?? "Couldn't copy the link. Try again.");
       setStatus("idle");
       return;
     }

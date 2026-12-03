@@ -111,8 +111,16 @@ class ShareFilePlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func present(_ items: [Any], _ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard let vc = self.bridge?.viewController else {
+            guard var vc = self.bridge?.viewController else {
                 call.reject("Nothing to show the share sheet from")
+                return
+            }
+            // Present over whatever is already up (a Browser sheet, say):
+            // presenting from a busy controller does nothing and the call
+            // would never settle.
+            while let top = vc.presentedViewController, !top.isBeingDismissed { vc = top }
+            if vc is UIActivityViewController {
+                call.reject("A share sheet is already open")
                 return
             }
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)

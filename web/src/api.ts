@@ -555,11 +555,17 @@ export interface TripData {
 export async function createShareLink(
   params: { watch_id?: number; trip_id?: number },
 ): Promise<{ uuid: string; expires_at: string }> {
-  const resp = await authFetch(`${API_BASE}/api/shares`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
+  let resp: Response;
+  try {
+    resp = await authFetch(`${API_BASE}/api/shares`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+  } catch {
+    // The WebView's own text for this is "Load failed".
+    throw new Error("Couldn't reach Campable. Check your connection and try again.");
+  }
   // Without this a 401 or 5xx came back as { uuid: undefined } and the
   // button copied /shared/undefined (item 18).
   if (resp.status === 401) throw new Error("Sign in again to share.");
