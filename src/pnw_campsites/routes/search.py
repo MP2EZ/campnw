@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from pnw_campsites.geo import geocode_address, is_known_base
+from pnw_campsites.posthog_client import analytics_distinct_id
 from pnw_campsites.registry.models import BookingSystem
 from pnw_campsites.routes.deps import (
     _FACILITY_ID_RE,
@@ -629,7 +630,7 @@ async def search_stream(
     # Exact dates are arrival and checkout; dates parsed from `q` are nights.
     exact_dates_given = start_date is not None and end_date is not None
     user_id = get_current_user(request)
-    ph_distinct_id = str(user_id) if user_id else None
+    ph_distinct_id = analytics_distinct_id(user_id)
 
     # Natural language query -> structured params
     if q and not start_date:
