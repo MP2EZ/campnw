@@ -560,6 +560,10 @@ export async function createShareLink(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });
+  // Without this a 401 or 5xx came back as { uuid: undefined } and the
+  // button copied /shared/undefined (item 18).
+  if (resp.status === 401) throw new Error("Sign in again to share.");
+  if (!resp.ok) throw new Error("Couldn't create a share link.");
   return resp.json();
 }
 

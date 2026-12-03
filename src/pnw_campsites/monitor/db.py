@@ -1291,25 +1291,44 @@ class WatchDB:
             "watched_facility_ids": watched,
         }
 
+    # Credentials and internal ids stay out of the export: they are ours,
+    # not the person's data, and a leaked export must not grant access.
+    _EXPORT_SKIP_USER = {
+        "id", "password_hash", "supabase_id", "stripe_customer_id", "subscription_id",
+    }
+
+    def _export_rows(self, sql: str, params: tuple, skip: set[str] = frozenset()) -> list[dict]:
+        return [
+            {k: v for k, v in dict(r).items() if k not in skip}
+            for r in self._conn.execute(sql, params).fetchall()
+        ]
+
     def get_user_export(self, user_id: int) -> dict:
-        """Export all user data as a dict."""
-        user = self.get_user_by_id(user_id)
-        if not user:
+        """Everything stored about a user, one key per table that holds their
+        rows (tests/test_user_export_complete.py keeps this complete)."""
+        row = self._conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if not row:
             return {}
+        profile = {k: v for k, v in dict(row).items() if k not in self._EXPORT_SKIP_USER}
+        user = self._row_to_user(row)
+        profile["recommendations_enabled"] = user.recommendations_enabled
+        profile["onboarding_complete"] = user.onboarding_complete
+        profile["preferred_tags"] = user.preferred_tags or []
+
         watches = self.list_watches_by_user(user_id)
-        history = self.get_search_history(user_id, limit=100)
+        trips = self._export_rows(
+            "SELECT * FROM trips WHERE user_id=? ORDER BY created_at", (user_id,), {"user_id"},
+        )
+        for trip in trips:
+            trip["campgrounds"] = self._export_rows(
+                "SELECT * FROM trip_campgrounds WHERE trip_id=? ORDER BY sort_order",
+                (trip["id"],), {"trip_id"},
+            )
         return {
-            "user": {
-                "email": user.email,
-                "display_name": user.display_name,
-                "home_base": user.home_base,
-                "default_state": user.default_state,
-                "default_nights": user.default_nights,
-                "default_from": user.default_from,
-                "created_at": user.created_at,
-            },
+            "user": profile,
             "watches": [
                 {
+                    "id": w.id,
                     "facility_id": w.facility_id,
                     "name": w.name,
                     "start_date": w.start_date,
@@ -1320,7 +1339,35 @@ class WatchDB:
                 }
                 for w in watches
             ],
-            "search_history": history,
+            "notification_log": self._export_rows(
+                "SELECT n.* FROM notification_log n JOIN watches w ON w.id = n.watch_id"
+                " WHERE w.user_id=? ORDER BY n.sent_at",
+                (user_id,),
+            ),
+            "search_history": self.get_search_history(user_id, limit=100),
+            "trips": trips,
+            "shared_links": self._export_rows(
+                "SELECT * FROM shared_links WHERE created_by=? ORDER BY created_at",
+                (user_id,), {"created_by"},
+            ),
+            # Where alerts go, without the keys and tokens that deliver them.
+            "push_subscriptions": self._export_rows(
+                "SELECT id, created_at FROM push_subscriptions WHERE user_id=?", (user_id,),
+            ),
+            "device_push_tokens": self._export_rows(
+                "SELECT id, platform, created_at, last_seen_at FROM device_push_tokens"
+                " WHERE user_id=?",
+                (user_id,),
+            ),
+            "subscription_events": self._export_rows(
+                "SELECT * FROM subscription_events WHERE user_id=? ORDER BY occurred_at",
+                (user_id,), {"user_id"},
+            ),
+            "planner_sessions": self._export_rows(
+                "SELECT id, started_at FROM planner_sessions WHERE user_id=?"
+                " ORDER BY started_at",
+                (user_id,),
+            ),
         }
 
     # -------------------------------------------------------------------

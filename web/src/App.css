@@ -2439,6 +2439,11 @@ a.header-btn {
   font-weight: var(--weight-medium);
 }
 
+.share-error {
+  font-size: var(--text-xs);
+  color: var(--error-text);
+}
+
 /* ─── Template Watch + Watch Search ───────────────────────────────── */
 
 .watch-template-badge {
