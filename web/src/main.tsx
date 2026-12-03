@@ -8,6 +8,7 @@ import { BillingProvider } from './hooks/useBilling'
 import { Capacitor } from '@capacitor/core'
 import { initAnalytics } from './api'
 import { initPushTapListener } from './lib/pushAlerts'
+import { applyInitialTheme } from './lib/theme'
 
 // The native build bundles posthog-js instead of loading PostHog's remote
 // script (MAINT-15). The web build drops this block entirely.
@@ -15,6 +16,12 @@ if (__NATIVE_BUILD__) {
   const { initNativePosthog } = await import('./lib/nativePosthog')
   initNativePosthog()
 }
+
+// Before the first paint (item 21): the theme, so a dark-mode phone doesn't
+// flash the light page, and the native class, whose Larger Text sizing
+// (App.css) would otherwise jump after render.
+applyInitialTheme()
+if (Capacitor.isNativePlatform()) document.documentElement.classList.add('native-app')
 
 // Register platform/version super properties on the initialized PostHog
 // instance before the first event fires.

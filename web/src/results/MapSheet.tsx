@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef,
 import type { CampgroundResult } from "../api";
 import { IconClose, IconMap } from "../icons";
 import type { SelectionStore } from "./selection";
+import { scrollBehavior } from "../lib/theme";
 
 // Leaflet comes with this chunk: a phone fetches it when the sheet first opens.
 const ResultsMap = lazy(() => import("./ResultsMap"));
@@ -69,7 +70,7 @@ export function MapSheet({ places, searchKey, selection, onSelect }: Props) {
   const close = useCallback(() => {
     const el = scroller.current;
     if (!el?.scrollTo || reducedMotion() || el.scrollTop < 4) return finish(true);
-    el.scrollTo({ top: 0, behavior: "smooth" });
+    el.scrollTo({ top: 0, behavior: scrollBehavior() });
     timer.current = setTimeout(() => finish(true), 450);
   }, [finish]);
 

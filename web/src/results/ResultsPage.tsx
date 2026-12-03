@@ -21,6 +21,7 @@ import { WatchSheet, type WatchFrom } from "./WatchSheet";
 import { WatchContext, type OpenWatch, type SheetMode } from "./watchContext";
 import { remindStays, watchStays } from "./watch";
 import type { CampgroundResult } from "../api";
+import { scrollBehavior } from "../lib/theme";
 
 // Leaflet comes with this chunk: beside the list when it's wide enough, else
 // in MapSheet once it's opened.
@@ -90,7 +91,7 @@ export default function ResultsPage({ maxResults, onCheckRest, completedAt, onSe
   useEffect(() => {
     if (!pick) return;
     const name = document.getElementById(`rv2-card-${pick.id}`);
-    name?.closest("article")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    name?.closest("article")?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
     name?.focus({ preventScroll: true });
   }, [pick]);
   if (!results) return null;
