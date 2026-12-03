@@ -39,11 +39,18 @@ export function AuthModal({
   const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useModal(panelRef, { onClose, active: open });
-  // The form swaps for "check your email": focus its heading, or it drops
-  // to the page and VoiceOver loses its place (item 21).
+  // The form swaps for "check your email" and back: focus the heading, or
+  // it drops to the page and VoiceOver loses its place (item 21).
+  const swappedRef = useRef(false);
   useEffect(() => {
-    if (pendingEmail) titleRef.current?.focus();
+    if (swappedRef.current) titleRef.current?.focus();
+    swappedRef.current = true;
   }, [pendingEmail]);
+  // "Send it again" turns into text once sent: keep focus on that text.
+  const resentRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (resendState === "sent") resentRef.current?.focus();
+  }, [resendState]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,7 +150,7 @@ export function AuthModal({
             <button type="button" className="search-btn" onClick={backToSignIn}>
               Back to sign in
             </button>
-            <p className="auth-switch" aria-live="polite">
+            <p className="auth-switch" aria-live="polite" tabIndex={-1} ref={resentRef}>
               {resendState === "sent" ? (
                 "Sent. It can take a minute to arrive."
               ) : (

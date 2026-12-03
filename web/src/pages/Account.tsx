@@ -35,10 +35,12 @@ export default function Account({
   // The page swaps for the delete confirmation and back: focus its heading
   // so VoiceOver reads where it is (item 21).
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const deleteRowRef = useRef<HTMLButtonElement>(null);
   const swapped = useRef(false);
   useEffect(() => {
-    if (swapped.current) headingRef.current?.focus();
-    swapped.current = true;
+    if (!swapped.current) return;
+    // Into the confirmation: its heading. Back: the row that opened it.
+    (confirmDelete ? headingRef : deleteRowRef).current?.focus();
   }, [confirmDelete]);
   const [billingPending, setBillingPending] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
@@ -117,7 +119,7 @@ export default function Account({
 
   return (
     <div className="account-page">
-      <h1 tabIndex={-1} ref={headingRef}>Account</h1>
+      <h1 tabIndex={-1}>Account</h1>
 
       {user ? (
         <div className="account-profile">
@@ -234,7 +236,8 @@ export default function Account({
           </div>
           {exportError && <p className="auth-error" role="alert">{exportError}</p>}
           <div className="account-group">
-            <button type="button" className="account-row danger" onClick={() => setConfirmDelete(true)}>
+            <button type="button" className="account-row danger" ref={deleteRowRef}
+              onClick={() => { swapped.current = true; setConfirmDelete(true); }}>
               Delete account…
             </button>
           </div>

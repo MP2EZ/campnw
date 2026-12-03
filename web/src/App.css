@@ -733,7 +733,7 @@ h1, h2, h3 {
 /* Headings that receive focus from script (a dialog opening, a page or
    panel swapping its content) so VoiceOver reads them: not keyboard stops,
    so no ring (item 21). */
-:is(h1, h2, h3)[tabindex="-1"]:focus {
+:is(h1, h2, h3, p, [data-menu-panel])[tabindex="-1"]:focus {
   outline: none;
 }
 

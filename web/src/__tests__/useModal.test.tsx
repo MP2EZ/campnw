@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { useRef, useState } from "react";
-import { useModal } from "../hooks/useModal";
+import { useModal, isModalOpen } from "../hooks/useModal";
 
 function Dialog({ onClose, escape = true }: { onClose: () => void; escape?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -94,5 +94,71 @@ describe("useModal (item 21)", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(lower.hasAttribute("inert")).toBe(false);
     expect(screen.getByRole("main").hasAttribute("inert")).toBe(true);
+  });
+
+  test("Escape closes only the top dialog, and nothing behind it hears it", () => {
+    const lowerClose = vi.fn();
+    const pageEscape = vi.fn();
+    document.addEventListener("keydown", (e) => e.key === "Escape" && pageEscape());
+    function Two() {
+      const [top, setTop] = useState(true);
+      return (
+        <>
+          <Dialog onClose={lowerClose} />
+          {top && <div><Dialog onClose={() => setTop(false)} /></div>}
+        </>
+      );
+    }
+    render(<Two />);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(lowerClose).not.toHaveBeenCalled();
+    expect(pageEscape).not.toHaveBeenCalled();
+  });
+
+  test("closing the lower dialog first leaves the top one modal, then the page live", () => {
+    function OutOfOrder() {
+      const [lower, setLower] = useState(true);
+      const [top, setTop] = useState(true);
+      return (
+        <>
+          <main><button>Page</button></main>
+          {lower && <div><Dialog onClose={vi.fn()} /></div>}
+          {top && <section><Dialog onClose={vi.fn()} /></section>}
+          <button onClick={() => setLower(false)}>drop lower</button>
+          <button onClick={() => setTop(false)}>drop top</button>
+        </>
+      );
+    }
+    render(<OutOfOrder />);
+    fireEvent.click(screen.getByText("drop lower"));
+    expect(screen.getByRole("main").hasAttribute("inert")).toBe(true);
+    fireEvent.click(screen.getByText("drop top"));
+    expect(document.querySelectorAll("[inert]")).toHaveLength(0);
+    expect(isModalOpen()).toBe(false);
+  });
+
+  test("focus goes back to the opener even when a child autofocused first", () => {
+    function AutoDialog({ onClose }: { onClose: () => void }) {
+      const ref = useRef<HTMLDivElement>(null);
+      useModal(ref, { onClose });
+      return <div ref={ref} role="dialog"><input aria-label="name" autoFocus /></div>;
+    }
+    function P() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open it</button>
+          {open && <AutoDialog onClose={() => setOpen(false)} />}
+        </>
+      );
+    }
+    render(<P />);
+    const opener = screen.getByText("Open it");
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByLabelText("name"));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(document.activeElement).toBe(opener);
   });
 });
