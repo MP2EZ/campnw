@@ -36,15 +36,17 @@ export default function TripsPage() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Keyed on the id: the user object changes on every token refresh.
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     load();
-  }, [user, load]);
+  }, [userId, load]);
 
   useEffect(() => {
-    if (!user || !loadError) return;
+    if (!userId || !loadError) return;
     return onReconnect(load);
-  }, [user, loadError, load]);
+  }, [userId, loadError, load]);
 
   const handleCreate = async () => {
     if (!newName.trim()) return;
@@ -118,14 +120,17 @@ export default function TripsPage() {
         </button>
       </div>
 
-      {loading ? (
-        <p className="trips-loading">Loading trips...</p>
-      ) : loadError ? (
+      {/* A failed reload keeps the list it already has (item 19). */}
+      {loadError && !loading && (
         <div className="error-banner" role="alert">
           {loadError}{" "}
           <button type="button" className="error-banner-retry" onClick={load}>Try again</button>
         </div>
-      ) : trips.length === 0 ? (
+      )}
+
+      {loading ? (
+        <p className="trips-loading">Loading trips...</p>
+      ) : loadError && trips.length === 0 ? null : trips.length === 0 ? (
         <p className="trips-empty">
           No trips yet. Create one above, or save campgrounds from search results.
         </p>

@@ -373,9 +373,14 @@ describe('API: Auth', () => {
     await expect(getMe()).rejects.toThrow('Request failed: 500')
   })
 
-  test.each([403, 404])('getMe returns null when the account is gone (%i)', async (status) => {
-    mockFetch.mockResolvedValueOnce({ ok: false, status })
+  test('getMe returns null when signed out (401)', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 401 })
     expect(await getMe()).toBeNull()
+  })
+
+  test.each([403, 404, 429])('getMe throws on %i, not a sign-out', async (status) => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status })
+    await expect(getMe()).rejects.toThrow()
   })
 
   test('updateProfile sends PATCH request with updates', async () => {

@@ -18,6 +18,8 @@ describe("network (item 19)", () => {
     expect(isNetworkError(new TypeError("Failed to fetch"))).toBe(true);
     expect(isNetworkError(new ApiError(500, "boom"))).toBe(false);
     expect(isNetworkError(new Error("Request failed: 404"))).toBe(false);
+    // A bug isn't "No connection".
+    expect(isNetworkError(new TypeError("undefined is not an object"))).toBe(false);
   });
 
   test("offline device: any failure reads as offline", () => {
@@ -46,8 +48,12 @@ describe("network (item 19)", () => {
     window.dispatchEvent(new Event("online"));
     requestRetry();
     expect(cb).toHaveBeenCalledTimes(2);
+    // Back in the foreground (weak signal never fires "online").
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(3);
     off();
     requestRetry();
-    expect(cb).toHaveBeenCalledTimes(2);
+    expect(cb).toHaveBeenCalledTimes(3);
   });
 });

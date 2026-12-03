@@ -411,7 +411,16 @@ export async function searchCampsitesStream(
 
   try {
     const resp = await authFetch(`${API_BASE}/api/search/stream?${query}`, { signal });
-    if (!resp.ok) throw new Error(`Search failed: ${resp.status}`);
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new ApiError(
+        resp.status,
+        (body as { detail?: string }).detail ||
+          (resp.status >= 500
+            ? "Search is having trouble right now. Try again in a minute."
+            : "Couldn't run that search."),
+      );
+    }
 
     const reader = resp.body?.getReader();
     if (!reader) throw new Error("No response body");
@@ -684,11 +693,12 @@ export interface Recommendation {
   reason: string;
 }
 
-/** null when signed out (401/403/404). A server error throws, so a deploy
- * or a dropped connection doesn't read as a sign-out (item 19). */
+/** null when signed out (401, the only status /me uses for it). Anything
+ * else throws, so a deploy's 5xx, a 429, a proxy's 403 or a dropped
+ * connection doesn't read as a sign-out (item 19). */
 export async function getMe(): Promise<UserData | null> {
   const resp = await authFetch(`${API_BASE}/api/auth/me`);
-  if ([401, 403, 404].includes(resp.status)) return null;
+  if (resp.status === 401) return null;
   if (!resp.ok) throw new ApiError(resp.status, `Request failed: ${resp.status}`);
   const data = await resp.json();
   return data.user;

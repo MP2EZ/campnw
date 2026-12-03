@@ -439,7 +439,11 @@ export function useSearch(user: UserData | null): UseSearchReturn {
   }, [handleSearch]);
   useEffect(() => {
     if (!error) return;
-    return onReconnect(retrySearch);
+    // Only where the error is showing: from another page a retry would
+    // rewrite that page's URL and report a search nobody started.
+    return onReconnect(() => {
+      if (window.location.pathname === "/") retrySearch();
+    });
   }, [error, retrySearch]);
 
   return {
@@ -466,6 +470,8 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       setLoading(false);
       setResults(null);
       setLiveAnnouncement("");
+      // Or a reconnect would rerun the search that was just cleared.
+      setError(null);
     }, []),
   };
 }

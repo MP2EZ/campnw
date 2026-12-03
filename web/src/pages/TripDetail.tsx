@@ -26,25 +26,28 @@ export default function TripDetail() {
     getTrip(Number(tripId))
       .then((t) => { setTrip(t); setLoadError(null); })
       .catch((e) => {
-        setTrip(null);
-        setLoadError(
-          e instanceof ApiError && e.status === 404
-            ? null
-            : friendlyError(e, "Couldn't load this trip."),
-        );
+        if (e instanceof ApiError && e.status === 404) {
+          setTrip(null);
+          setLoadError(null);
+        } else {
+          // Keep a trip already on screen; say the reload failed.
+          setLoadError(friendlyError(e, "Couldn't load this trip."));
+        }
       })
       .finally(() => setLoading(false));
   }, [tripId]);
 
+  // Keyed on the id: the user object changes on every token refresh.
+  const userId = user?.id;
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     load();
-  }, [user, load]);
+  }, [userId, load]);
 
   useEffect(() => {
-    if (!user || !loadError) return;
+    if (!userId || !loadError) return;
     return onReconnect(load);
-  }, [user, loadError, load]);
+  }, [userId, loadError, load]);
 
   const handleSaveName = async () => {
     if (!trip || !editName.trim()) return;

@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -27,6 +28,8 @@ import { onReconnect } from "../lib/network";
 interface BillingContextValue {
   status: BillingStatus | null;
   loading: boolean;
+  /** The last load failed; `status` may be stale or null (item 19). */
+  failed: boolean;
   isPro: boolean;
   /** null means unlimited (Pro); a number is the free-tier cap. */
   watchLimit: number | null;
@@ -63,6 +66,12 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  // Whose status `status` is: a failed load after a sign-out or account
+  // switch must not leave the previous account's plan on screen.
+  const statusForRef = useRef<number | undefined | null>(null);
+  const userIdRef = useRef(userId);
+  // Declared before the load effect below, so it runs first.
+  useEffect(() => { userIdRef.current = userId; }, [userId]);
 
   const apply = useCallback((s: BillingStatus) => {
     setStatus(s);
@@ -75,8 +84,11 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const load = useCallback(async (): Promise<BillingStatus | null> => {
+    const forUser = userIdRef.current;
     try {
       const s = await getBillingStatus();
+      if (forUser !== userIdRef.current) return null;
+      statusForRef.current = forUser;
       apply(s);
       setFailed(false);
       return s;
@@ -84,6 +96,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       // Unreachable or failing: keep what we last knew. Falling back to Free
       // showed a paying user "7 of 3 watches · Upgrade to Pro" (item 19).
       // Loaded again when the connection returns.
+      if (forUser !== userIdRef.current) return null;
+      if (statusForRef.current !== forUser) setStatus(null);
       setFailed(true);
       return null;
     } finally {
@@ -195,6 +209,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const value: BillingContextValue = {
     status,
     loading,
+    failed,
     isPro: status?.is_pro ?? false,
     // Unknown after a failed load: no "N of 3" a Pro user doesn't have.
     watchLimit: status ? status.watch_limit : failed ? null : 3,

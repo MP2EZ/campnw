@@ -9,7 +9,7 @@ describe("OfflineBanner (item 19)", () => {
   test("hidden online; shown offline; Retry asks screens to load again", () => {
     const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
     render(<OfflineBanner />);
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
     online.mockReturnValue(false);
     act(() => { window.dispatchEvent(new Event("offline")); });
@@ -23,6 +23,6 @@ describe("OfflineBanner (item 19)", () => {
 
     online.mockReturnValue(true);
     act(() => { window.dispatchEvent(new Event("online")); });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 });

@@ -678,7 +678,8 @@ h1, h2, h3 {
   font-size: var(--text-md);
 }
 
-.offline-banner-retry {
+.offline-banner-retry,
+.error-banner-retry {
   min-height: 44px;
 }
 

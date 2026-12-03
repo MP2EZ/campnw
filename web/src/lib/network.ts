@@ -15,11 +15,15 @@ export class ApiError extends Error {
   }
 }
 
-/** True when the request didn't reach the server. fetch() rejects with a
- * TypeError for that ("Load failed" in the iOS WebView). */
+// fetch()'s TypeError when the request didn't reach the server: "Load
+// failed" (WebKit), "Failed to fetch" (Chromium), "NetworkError..." (Firefox).
+const FETCH_FAILED = /load failed|failed to fetch|networkerror|network request failed|network connection was lost/i;
+
+/** True when the request didn't reach the server. Not any TypeError: a bug
+ * must not read as "No connection". */
 export function isNetworkError(e: unknown): boolean {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  return e instanceof TypeError;
+  return e instanceof TypeError && FETCH_FAILED.test(e.message);
 }
 
 export function friendlyError(e: unknown, fallback: string): string {
@@ -34,12 +38,20 @@ export function requestRetry() {
   window.dispatchEvent(new Event(RETRY_EVENT));
 }
 
-/** Runs `cb` when the connection comes back or the person taps Retry. */
+/** Runs `cb` when the connection comes back, the person taps Retry, or the
+ * app comes back to the foreground. navigator.onLine stays true on weak
+ * signal or Wi-Fi without internet, and a deploy's 5xx sends no event, so
+ * returning to the app is the other moment worth trying again. */
 export function onReconnect(cb: () => void): () => void {
+  const onVisible = () => {
+    if (document.visibilityState === "visible") cb();
+  };
   window.addEventListener("online", cb);
   window.addEventListener(RETRY_EVENT, cb);
+  document.addEventListener("visibilitychange", onVisible);
   return () => {
     window.removeEventListener("online", cb);
     window.removeEventListener(RETRY_EVENT, cb);
+    document.removeEventListener("visibilitychange", onVisible);
   };
 }

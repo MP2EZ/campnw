@@ -225,6 +225,26 @@ describe("useBilling", () => {
     });
   });
 
+  test("a failed load after an account switch drops the previous account's plan", async () => {
+    const auth = { user: { id: 1 } as { id: number }, loading: false };
+    vi.doMock("../hooks/useAuth", () => ({ useAuth: () => auth }));
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({
+        subscription_status: "pro", subscription_expires_at: "", has_stripe_customer: true,
+        is_pro: true, watch_limit: null, planner_session_limit: 100, configured: true,
+      }), { status: 200 }),
+    );
+    const { BillingProvider, useBilling } = await import("../hooks/useBilling");
+    const Probe = limitProbe(useBilling);
+    const { rerender } = render(<BillingProvider><Probe /></BillingProvider>);
+    await waitFor(() => expect(screen.getByTestId("probe")).toHaveTextContent("pro:true"));
+
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError("Load failed"));
+    auth.user = { id: 2 };
+    rerender(<BillingProvider><Probe /></BillingProvider>);
+    await waitFor(() => expect(screen.getByTestId("probe")).toHaveTextContent("pro:false"));
+  });
+
   test("provider reflects Pro status from server", async () => {
     vi.doMock("../hooks/useAuth", () => ({
       useAuth: () => ({

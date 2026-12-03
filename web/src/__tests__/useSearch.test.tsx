@@ -159,6 +159,51 @@ describe("useSearch", () => {
     expect(result.current.loading).toBe(false);
   });
 
+  describe("offline (item 19)", () => {
+    const failOffline = async (result: { current: ReturnType<typeof useSearch> }) => {
+      await act(async () => {
+        result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30" }, "find");
+      });
+      act(() => capturedOnError?.(new TypeError("Load failed")));
+    };
+
+    test("says No connection, not the WebView's text", async () => {
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      expect(result.current.error).toMatch(/no connection/i);
+    });
+
+    test("reruns the failed search when the connection returns", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).toHaveBeenCalledTimes(1);
+    });
+
+    test("not from another page", async () => {
+      window.history.replaceState(null, "", "/trips");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).not.toHaveBeenCalled();
+      window.history.replaceState(null, "", "/");
+    });
+
+    test("not after the search was cleared", async () => {
+      window.history.replaceState(null, "", "/");
+      const { result } = renderHook(() => useSearch(null));
+      await failOffline(result);
+      act(() => result.current.resetSearch());
+      expect(result.current.error).toBeNull();
+      vi.mocked(searchCampsitesStream).mockClear();
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(vi.mocked(searchCampsitesStream)).not.toHaveBeenCalled();
+    });
+  });
+
   test("a superseded search's end or error doesn't settle the new one", async () => {
     const { result } = renderHook(() => useSearch(null));
     const search = () => act(async () => {
