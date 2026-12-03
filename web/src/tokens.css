@@ -61,6 +61,9 @@
   --text-md: 0.9rem;
   --text-lg: 1.1rem;
   --text-xl: 1.5rem;
+  /* Form fields on touch screens: iOS zooms into any field under 16px
+     and stays zoomed (item 20). */
+  --text-input: 1rem;
 
   /* ── Spacing scale ────────────────────────────────────────────── */
   --space-1: 0.25rem;

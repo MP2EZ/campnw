@@ -158,6 +158,18 @@ input, select, textarea, button {
   font: inherit;
 }
 
+/* iOS zooms the page into a focused field whose text is under 16px and
+   leaves it zoomed (item 20). On touch screens every text field gets at
+   least --text-input; !important because component rules (.auth-form
+   input, .chat-input, .sb-input...) size their own fields. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]),
+  select,
+  textarea {
+    font-size: var(--text-input) !important;
+  }
+}
+
 /* ─── Touch interaction baseline (v1.46) ──────────────────────────────
    Native-app feel in the Capacitor WKWebView. These properties are inert
    on pointer devices, so desktop web rendering is unchanged. */
@@ -1384,6 +1396,8 @@ a.header-btn {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 120px);
+  /* Shrinks with the on-screen keyboard and mobile browser chrome. */
+  height: calc(100dvh - 120px);
   padding-top: var(--space-2);
 }
 
