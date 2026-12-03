@@ -32,7 +32,28 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 // iOS app. React Router's pushState entries are in that history, so a swipe
 // from a secondary page returns to the one before it (FEAT-17, App Review 4.2).
 class AppViewController: CAPBridgeViewController {
+    // The page's --bg in each theme (web/src/App.css), shown until the page
+    // paints, so the launch doesn't flash the other theme's background
+    // (item 54). It follows the in-app Appearance choice, which the page
+    // mirrors into Preferences (web/src/lib/theme.ts); System follows the
+    // phone. capacitor.config.ts's backgroundColor is one fixed colour.
+    private static let light = UIColor(red: 0xf5 / 255, green: 0xf5 / 255, blue: 0xf0 / 255, alpha: 1)
+    private static let dark = UIColor(red: 0x17 / 255, green: 0x17 / 255, blue: 0x14 / 255, alpha: 1)
+
+    private static var pageBackground: UIColor {
+        switch UserDefaults.standard.string(forKey: "CapacitorStorage.campable-theme") {
+        case "light": return light
+        case "dark": return dark
+        default: return UIColor { $0.userInterfaceStyle == .dark ? dark : light }
+        }
+    }
+
     override func capacitorDidLoad() {
+        // view is the WebView (CAPBridgeViewController.loadView). Capacitor
+        // makes it non-opaque until the first load finishes, so this colour
+        // shows through until the page paints.
+        webView?.backgroundColor = Self.pageBackground
+        webView?.scrollView.backgroundColor = Self.pageBackground
         webView?.allowsBackForwardNavigationGestures = true
         bridge?.registerPluginInstance(NavGesturePlugin())
         bridge?.registerPluginInstance(ShareFilePlugin())
