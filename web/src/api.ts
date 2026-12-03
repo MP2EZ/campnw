@@ -31,8 +31,10 @@ export interface PostHogInstance {
   captureException(error: unknown, props?: Record<string, unknown>): void;
   get_distinct_id(): string;
   opt_out_capturing?(): void;
-  opt_in_capturing?(): void;
+  opt_in_capturing?(options?: { captureEventName?: string | false | null }): void;
   has_opted_out_capturing?(): boolean;
+  /** Not on the web snippet's stub: undefined until the library loads. */
+  get_explicit_consent_status?(): "granted" | "denied" | "pending";
   /** Undefined until flags load (always, on the snippet's stub). */
   isFeatureEnabled?(key: string): boolean | undefined;
   /** Runs when flags load or reload; returns an unsubscribe on the real SDK. */
@@ -656,6 +658,8 @@ export interface UserData {
   recommendations_enabled: boolean;
   preferred_tags: string[];
   onboarding_complete: boolean;
+  /** "" until a choice is recorded (item 14). */
+  analytics_consent: "" | "granted" | "denied";
 }
 
 export interface Recommendation {

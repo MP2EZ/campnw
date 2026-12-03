@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../hooks/useAuth";
 import { useBilling } from "../hooks/useBilling";
+import { useAnalyticsConsent } from "../hooks/useAnalyticsConsent";
 import { deleteAccount, exportData } from "../api";
 import { requestSignIn } from "../lib/signIn";
 import { openAppSettings } from "../lib/nativePush";
@@ -36,6 +37,7 @@ export default function Account({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [analyticsOn, setAnalytics] = useAnalyticsConsent("account");
 
   const runBilling = async (action: () => Promise<void>, fallback: string) => {
     setBillingPending(true);
@@ -146,6 +148,17 @@ export default function Account({
             Notifications
             <span className="account-row-detail">iOS Settings</span>
           </button>
+        )}
+        {analyticsOn !== null && (
+          <label className="account-row prefs-toggle">
+            <span>
+              Share usage analytics
+              <span className="account-row-detail">Screens used and errors. Never your places.</span>
+            </span>
+            <input type="checkbox" role="switch" checked={analyticsOn}
+              onChange={(e) => setAnalytics(e.target.checked)} />
+            <span className="toggle-track" aria-hidden="true" />
+          </label>
         )}
       </div>
 

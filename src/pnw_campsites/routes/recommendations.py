@@ -9,6 +9,7 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from pnw_campsites.posthog_client import analytics_distinct_id
 from pnw_campsites.routes.deps import (
     get_current_user,
     get_registry,
@@ -174,7 +175,7 @@ async def recommendations(request: Request):
     if results and len(affinities["tags"]) >= 3:
         try:
             enhanced = await _enhance_rec_reasons(
-                results, affinities, posthog_distinct_id=str(user_id),
+                results, affinities, posthog_distinct_id=analytics_distinct_id(user_id),
             )
             if enhanced:
                 for r, reason in zip(results, enhanced, strict=False):

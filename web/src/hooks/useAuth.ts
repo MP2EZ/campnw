@@ -5,6 +5,11 @@ import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase";
 import { unregisterPushDevice } from "./usePushNotifications";
 import { getMe, updateProfile, track, getPosthog, type UserData } from "../api";
+import {
+  onConsentChange,
+  reconcileConsent,
+  resetAnalyticsKeepingConsent,
+} from "../lib/analyticsConsent";
 
 interface AuthContextValue {
   user: UserData | null;
@@ -48,17 +53,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getPosthog()?.identify(String(u.id));
   }, []);
 
+  // The account keeps the analytics choice so the server can honour it
+  // (item 14). Best effort: a failed save leaves the device's choice in
+  // force and is retried on the next sign-in.
+  const saveConsent = useCallback(async (consent: "granted" | "denied") => {
+    try {
+      setUser(await updateProfile({ analytics_consent: consent }));
+    } catch {
+      // Offline or signed out meanwhile.
+    }
+  }, []);
+
+  const syncConsent = useCallback((u: UserData) => {
+    const toSave = reconcileConsent(u.analytics_consent ?? "");
+    if (toSave) void saveConsent(toSave);
+  }, [saveConsent]);
+
   const refresh = useCallback(async () => {
     try {
       const u = await getMe();
       setUser(u);
-      if (u) identifyUser(u);
+      if (u) {
+        syncConsent(u);
+        identifyUser(u);
+      }
     } catch {
       setUser(null);
     } finally {
       setLoading(false);
     }
-  }, [identifyUser]);
+  }, [identifyUser, syncConsent]);
+
+  // A choice made on this device goes to the account. Saying yes after
+  // signing in also identifies now: identify() while opted out sent nothing.
+  const userRef = useRef<UserData | null>(null);
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => onConsentChange((consent, source) => {
+    const u = userRef.current;
+    if (!u) return;
+    if (consent === "granted") identifyUser(u);
+    if (source === "user" && consent !== u.analytics_consent) void saveConsent(consent);
+  }), [identifyUser, saveConsent]);
 
   // Listen to Supabase auth state changes.
   //
@@ -83,7 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const u = await getMe();
           if (!mounted) return;
           setUser(u);
-          if (u) identifyUser(u);
+          if (u) {
+            syncConsent(u);
+            identifyUser(u);
+          }
         } catch {
           if (mounted) setUser(null);
         }
@@ -120,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       clearTimeout(timeout);
     };
-  }, [identifyUser]);
+  }, [identifyUser, syncConsent]);
 
   const handleLogin = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -174,8 +212,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     setUser(null);
     // Without a real reset the next person to sign in on this device is
-    // merged into the previous user's profile.
-    getPosthog()?.reset();
+    // merged into the previous user's profile. The device keeps its
+    // analytics choice, which reset() alone would clear.
+    resetAnalyticsKeepingConsent();
   }, []);
 
   const handleUpdateProfile = useCallback(
