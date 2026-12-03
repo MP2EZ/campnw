@@ -28,7 +28,8 @@
   background: var(--bg-card);
   border-bottom: 1px solid var(--border);
   font-size: var(--text-sm);
-  height: 40px;
+  /* Grows with Larger Text instead of clipping (item 21). */
+  min-height: 40px;
   box-sizing: border-box;
 }
 
