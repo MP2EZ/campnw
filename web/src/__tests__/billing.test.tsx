@@ -213,7 +213,9 @@ describe("useBilling", () => {
       expect(screen.getByTestId("probe")).toHaveTextContent("pro:false limit:null");
     });
 
-    globalThis.fetch = vi.fn().mockResolvedValue(
+    // A fresh Response per call: a body can only be read once, and a second
+    // load (CI timing) would otherwise fail and look like no recovery.
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({
         subscription_status: "pro", subscription_expires_at: "", has_stripe_customer: true,
         is_pro: true, watch_limit: null, planner_session_limit: 100, configured: true,
@@ -228,7 +230,7 @@ describe("useBilling", () => {
   test("a failed load after an account switch drops the previous account's plan", async () => {
     const auth = { user: { id: 1 } as { id: number }, loading: false };
     vi.doMock("../hooks/useAuth", () => ({ useAuth: () => auth }));
-    globalThis.fetch = vi.fn().mockResolvedValue(
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
       new Response(JSON.stringify({
         subscription_status: "pro", subscription_expires_at: "", has_stripe_customer: true,
         is_pro: true, watch_limit: null, planner_session_limit: 100, configured: true,
