@@ -1,5 +1,12 @@
-import { describe, test, expect, beforeEach } from "vitest";
-import { loadThemePref, saveThemePref, toggledPref, isDark } from "../lib/theme";
+import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  applyInitialTheme,
+  loadThemePref,
+  saveThemePref,
+  scrollBehavior,
+  toggledPref,
+  isDark,
+} from "../lib/theme";
 
 beforeEach(() => localStorage.clear());
 
@@ -61,5 +68,47 @@ describe("toggledPref (the web header's sun/moon)", () => {
     expect(toggledPref("light", false)).toBe("dark");
     expect(toggledPref("dark", true)).toBe("light");
     expect(toggledPref("light", true)).toBe("system");
+  });
+});
+
+describe("applyInitialTheme (item 21)", () => {
+  const mq = (dark: boolean) =>
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (q: string) => ({ matches: q.includes("dark") ? dark : false }) as MediaQueryList,
+    );
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    document.documentElement.removeAttribute("data-theme");
+  });
+
+  test("sets the theme before the first paint, following the device", () => {
+    mq(true);
+    applyInitialTheme();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+
+  test("a saved choice wins over the device", () => {
+    mq(true);
+    saveThemePref("light");
+    applyInitialTheme();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+});
+
+describe("scrollBehavior (item 21)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("instant when the person asked for reduced motion", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (q: string) => ({ matches: q.includes("reduce") }) as MediaQueryList,
+    );
+    expect(scrollBehavior()).toBe("auto");
+  });
+
+  test("smooth otherwise", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(() => ({ matches: false }) as MediaQueryList);
+    expect(scrollBehavior()).toBe("smooth");
   });
 });

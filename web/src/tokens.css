@@ -63,7 +63,15 @@
   --text-xl: 1.5rem;
   /* Form fields on touch screens: iOS zooms into any field under 16px
      and stays zoomed (item 20). */
-  --text-input: 1rem;
+  /* Never under 16px: at the smaller iOS text sizes 1rem is 14 or 15px
+     in the app (item 21's Larger Text). */
+  --text-input: max(16px, 1rem);
+  /* The iOS tab bar keeps a fixed size at every text size, as system tab
+     bars do (item 21); px, so Larger Text doesn't push labels together. */
+  --tabbar-label-size: 11px;
+  --tabbar-icon-size: 22px;
+  --tabbar-pill-w: 56px;
+  --tabbar-pill-h: 28px;
 
   /* ── Spacing scale ────────────────────────────────────────────── */
   --space-1: 0.25rem;
