@@ -9,6 +9,7 @@ import type { SearchParams } from "../api";
 import L from "../leaflet-setup";
 import "leaflet.markercluster";
 import "./MapView.css";
+import { useDataTheme } from "../hooks/useDataTheme";
 
 // Inline type augmentation for leaflet.markercluster
 declare module "leaflet" {
@@ -75,7 +76,11 @@ export default function MapView() {
   const { filteredResults, loading, searchParams, searchDates } = useSearchContext();
   const location = useLocation();
   const focusId = new URLSearchParams(location.search).get("focus");
-  const pinColors = useMemo(() => getPinColors(), []);
+  // Re-read when the theme changes, or pins keep the old theme's colours
+  // (item 54). The markers effect below rebuilds on a new object.
+  const theme = useDataTheme();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pinColors = useMemo(() => getPinColors(), [theme]);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const clusterRef = useRef<L.MarkerClusterGroup | null>(null);
