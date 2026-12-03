@@ -153,7 +153,22 @@ export default function MapView() {
       );
       map.fitBounds(bounds, { padding: [40, 40] });
     }
-  }, [filteredResults, focusId, pinColors]);
+    // pinColors is read here but not a dependency: a theme change restyles
+    // the markers below instead of rebuilding them, which would refit the
+    // map and close an open popup (item 54).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredResults, focusId]);
+
+  useEffect(() => {
+    const byId = new Map(filteredResults.map((r) => [String(r.facility_id), r]));
+    for (const [id, marker] of markerMap.current) {
+      const r = byId.get(id);
+      const color = (r && pinColors[r.booking_system]) || pinColors.recgov;
+      marker.setStyle({ color, fillColor: color });
+    }
+    // Only on a theme change; new results are styled as they're built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinColors]);
 
   // Focus on a specific campground when ?focus=ID is in the URL
   // Uses location as dep so re-navigating to the same ID still triggers
