@@ -1313,7 +1313,7 @@ class WatchDB:
         "email", "display_name", "home_base", "default_state", "default_nights",
         "default_from", "created_at", "last_login_at", "recommendations_enabled",
         "preferred_tags", "onboarding_complete", "subscription_status",
-        "subscription_expires_at",
+        "subscription_expires_at", "analytics_consent",
     })
     _EXPORT_SKIP_USER = frozenset({
         "id", "password_hash", "supabase_id", "stripe_customer_id", "subscription_id",
