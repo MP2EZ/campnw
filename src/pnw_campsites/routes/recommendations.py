@@ -9,6 +9,7 @@ import os
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from pnw_campsites.geo import COORDINATE_ORIGIN_PREFIX
 from pnw_campsites.posthog_client import analytics_distinct_id, llm_tracking_allowed
 from pnw_campsites.routes.deps import (
     get_current_user,
@@ -204,5 +205,9 @@ async def save_search(body: SaveSearchRequest, request: Request):
     user_id = get_current_user(request)
     if not user_id:
         return {"ok": False}
-    db.save_search(user_id, json.dumps(body.params), body.result_count)
+    params = dict(body.params)
+    # A "near me" position is used for one search and never kept (FEAT-25).
+    if str(params.get("from_location") or "").startswith(COORDINATE_ORIGIN_PREFIX):
+        params["from_location"] = "here"
+    db.save_search(user_id, json.dumps(params), body.result_count)
     return {"ok": True}

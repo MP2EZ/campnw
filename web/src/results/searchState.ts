@@ -1,6 +1,7 @@
 import type { SearchParams } from "../api";
 import { formatDateRange, parseIsoDate, weekday } from "../lib/dates";
-import { DRIVE_FROM } from "../lib/bases";
+import { DEFAULT_FROM, DRIVE_FROM } from "../lib/bases";
+import { isHere } from "../lib/nearMe";
 import { plural } from "../lib/plural";
 import { addDays } from "./candidates";
 
@@ -43,7 +44,7 @@ export const LONG_WEEKEND = "3,4,5,6";
 export const WEEKDAYS = "0,1,2,3,4";
 
 export const DEFAULT_BAR: BarState = {
-  from: "seattle",
+  from: DEFAULT_FROM,
   name: "",
   when: { kind: "next-weekend" },
   days: WEEKEND,
@@ -172,6 +173,7 @@ export function paramsToBar(p: SearchParams | null, today: string): BarState {
 // ─── Segment labels ──────────────────────────────────────────────────
 
 export function fromLabel(from: string): string {
+  if (isHere(from)) return "you";
   const known = DRIVE_FROM.find(([k]) => k === from.toLowerCase());
   if (known) return known[1].split(",")[0];
   return from;

@@ -1,16 +1,19 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   LONG_WEEKEND, WEEKEND, monthName, monthOptions,
   type BarState, type Equipment, type When,
 } from "./searchState";
 import { DRIVE_FROM } from "../lib/bases";
+import { HERE, isHere, locate } from "../lib/nearMe";
 import { formatDateRange } from "../lib/dates";
 import { addDays } from "./candidates";
 
 /** The bar's popover contents. Each edits a draft; nothing searches until submit. */
 export interface PanelProps {
   bar: BarState;
-  onChange: (next: BarState) => void;
+  /** An updater too, for changes that land after an await (the location fix). */
+  onChange: (next: BarState | ((prev: BarState) => BarState)) => void;
   today: string;
 }
 
@@ -59,15 +62,74 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 export function FromSelect({ bar, onChange }: PanelProps) {
   const id = useId();
+  const custom = bar.from && !isHere(bar.from) && !DRIVE_FROM.some(([k]) => k === bar.from);
   return (
-    <label className="sb-field" htmlFor={id}>
-      <span className="sb-field-label">Drive from</span>
-      <select id={id} className="sb-select" value={bar.from}
-        onChange={(e) => onChange({ ...bar, from: e.target.value })}>
-        {DRIVE_FROM.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        {bar.from && !DRIVE_FROM.some(([k]) => k === bar.from) && <option value={bar.from}>{bar.from}</option>}
-      </select>
-    </label>
+    <div className="sb-from">
+      <label className="sb-field" htmlFor={id}>
+        <span className="sb-field-label">Drive from</span>
+        <select id={id} className="sb-select" value={bar.from}
+          onChange={(e) => onChange({ ...bar, from: e.target.value })}>
+          {isHere(bar.from) && <option value={HERE}>Your location</option>}
+          {DRIVE_FROM.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {custom && <option value={bar.from}>{bar.from}</option>}
+        </select>
+      </label>
+      <NearMeButton from={bar.from} onChange={onChange} />
+    </div>
+  );
+}
+
+type Locating = "idle" | "pending" | "done" | "denied" | "unavailable";
+
+const LOCATE_STATUS: Record<Locating, string> = {
+  idle: "",
+  pending: "Finding your location…",
+  done: "Using your location.",
+  denied: Capacitor.isNativePlatform()
+    ? "Location is off for Campable. Turn it on in Settings, or pick a city."
+    : "Location is blocked in this browser. Allow it, or pick a city.",
+  unavailable: "Couldn't find your location. Try again, or pick a city.",
+};
+
+/**
+ * Reads the phone's position only when tapped (FEAT-25). A button, not a
+ * select option: iOS's picker fires change before Done, and a closed
+ * select's arrow keys would ask on every step. The select shows the result.
+ */
+function NearMeButton({ from, onChange }: { from: string; onChange: PanelProps["onChange"] }) {
+  const statusId = useId();
+  const [state, setState] = useState<Locating>("idle");
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const pending = state === "pending";
+  const failed = state === "denied" || state === "unavailable";
+  // Picking a city after a fix makes "Using your location" stale.
+  const status = state === "done" && !isHere(from) ? "" : LOCATE_STATUS[state];
+
+  const find = async () => {
+    if (pending) return;
+    setState("pending");
+    const result = await locate();
+    // The popover closed or the draft was reset: drop a late answer.
+    if (!mounted.current) return;
+    if (result.ok) {
+      onChange((prev) => ({ ...prev, from: HERE }));
+      setState("done");
+    } else {
+      setState(result.reason);
+    }
+  };
+
+  return (
+    <div className="sb-near-me">
+      <button type="button" className="sb-link" onClick={find}
+        aria-disabled={pending || undefined} aria-describedby={statusId}>
+        {pending ? "Finding you…" : "Use my location"}
+      </button>
+      <p id={statusId} role="status" className={failed ? "sb-note sb-note-error" : "sb-note sr-only"}>
+        {status}
+      </p>
+    </div>
   );
 }
 

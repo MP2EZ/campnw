@@ -15,7 +15,7 @@ export default function Privacy() {
       <div className="legal-page">
         <header className="legal-header">
           <h1>Privacy Policy</h1>
-          <p className="legal-meta">Last updated: 2026-11-29</p>
+          <p className="legal-meta">Last updated: 2026-12-04</p>
           <p className="about-lede">
             Campable is a campsite discovery tool, on the web at campable.co
             and as an iPhone app. This policy covers both. We collect what we
@@ -50,6 +50,16 @@ export default function Privacy() {
               our server logs, analytics events and recorded URLs. On the
               website, a session replay can still show one where it appears on
               the page, such as in your results headline.
+            </li>
+            <li>
+              <strong>Your location:</strong> only when you tap &ldquo;Use my
+              location&rdquo; and allow it. Your device rounds the position to
+              about a kilometer and sends it to our server for that search,
+              which passes it to Mapbox for drive times. We don&rsquo;t send it
+              to Nominatim, store it, or put it in search history, links or
+              analytics: those show &ldquo;your location&rdquo; instead. You can
+              turn location off any time in your phone&rsquo;s or browser&rsquo;s
+              settings.
             </li>
             <li>
               <strong>Billing:</strong> your Stripe customer ID, subscription ID
@@ -185,7 +195,7 @@ export default function Privacy() {
             share your data with data brokers, and we don&rsquo;t sell or rent
             your data to anyone. The iPhone app doesn&rsquo;t track you as
             Apple defines it, so it never asks for tracking permission.
-            Campable doesn&rsquo;t use your phone&rsquo;s location. Social login
+            Campable reads your location only when you ask it to. Social login
             providers (Google, Apple) are not wired in yet. When that lands,
             this section will list what each provider sees.
           </p>

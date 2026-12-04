@@ -43,3 +43,19 @@ def test_known_base_skips_geocoding(api_client: TestClient):
             params={"start_date": "2026-12-10", "end_date": "2026-12-12", "from": "seattle"},
         )
     geo.assert_not_called()
+
+
+@pytest.mark.parametrize("path", ["/api/search", "/api/search/stream"])
+def test_out_of_range_location_is_a_422_without_geocoding_or_echo(
+    api_client: TestClient, path: str, caplog
+):
+    """A "near me" origin is parsed, never sent to Nominatim (FEAT-25)."""
+    with patch("pnw_campsites.geo.httpx.AsyncClient") as http:
+        resp = api_client.get(
+            path,
+            params={"start_date": "2026-12-10", "end_date": "2026-12-12", "from": "@123.45,-122.33"},
+        )
+    assert resp.status_code == 422
+    http.assert_not_called()
+    assert "123.45" not in resp.text
+    assert "123.45" not in caplog.text

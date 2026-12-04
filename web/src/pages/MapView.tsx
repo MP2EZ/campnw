@@ -10,6 +10,7 @@ import L from "../leaflet-setup";
 import "leaflet.markercluster";
 import "./MapView.css";
 import { useDataTheme } from "../hooks/useDataTheme";
+import { isHere } from "../lib/nearMe";
 
 // Inline type augmentation for leaflet.markercluster
 declare module "leaflet" {
@@ -193,7 +194,9 @@ export default function MapView() {
     const parts: string[] = [formatDateRange(searchDates.start, searchDates.end)];
     if (searchParams.nights && searchParams.nights > 1) parts.push(`${searchParams.nights} nights`);
     if (searchParams.state) parts.push(searchParams.state);
-    if (searchParams.from_location) parts.push(`from ${searchParams.from_location}`);
+    if (searchParams.from_location) {
+      parts.push(isHere(searchParams.from_location) ? "from your location" : `from ${searchParams.from_location}`);
+    }
     if (searchParams.max_drive) parts.push(`≤${Math.floor(searchParams.max_drive / 60)}hr`);
     if (searchParams.name) parts.push(`"${searchParams.name}"`);
     return { text: parts.join(" · "), editUrl: searchUrl(searchParams) };
