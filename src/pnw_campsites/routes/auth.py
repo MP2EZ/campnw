@@ -14,10 +14,11 @@ from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from stripe import StripeError
 
 from pnw_campsites.billing import cancel_customer_subscriptions
+from pnw_campsites.geo import COORDINATE_ORIGIN_PREFIX
 from pnw_campsites.monitor.db import User
 from pnw_campsites.posthog_client import delete_person
 from pnw_campsites.routes.deps import get_current_user, get_watch_db
@@ -41,6 +42,15 @@ class UpdateProfileRequest(BaseModel):
     preferred_tags: list[str] | None = None
     onboarding_complete: bool | None = None
     analytics_consent: Literal["granted", "denied", "pending"] | None = None
+
+    @field_validator("default_from")
+    @classmethod
+    def _not_a_position(cls, v: str | None) -> str | None:
+        # "Near me" is per search; a saved default is a place (FEAT-25).
+        text = (v or "").strip()
+        if text.startswith(COORDINATE_ORIGIN_PREFIX) or text.lower() == "here":
+            raise ValueError("Pick a city or type an address")
+        return v
 
 
 # ---------------------------------------------------------------------------

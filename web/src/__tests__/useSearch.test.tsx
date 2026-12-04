@@ -1,8 +1,9 @@
-import { describe, test, expect, beforeEach, vi } from "vitest";
+import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useSearch, parseSearchParamsFromUrl } from "../hooks/useSearch";
 import { searchCampsitesStream, track, getPosthog } from "../api";
-import type { CampgroundResult, SearchParams } from "../api";
+import type { CampgroundResult, SearchParams, UserData } from "../api";
+import { clearHereFix, setHereFix } from "../lib/nearMe";
 
 let capturedOnResult: ((r: CampgroundResult) => void) | null = null;
 let capturedOnDone: (() => void) | null = null;
@@ -90,6 +91,39 @@ beforeEach(() => {
 });
 
 describe("useSearch", () => {
+  describe("near me (FEAT-25)", () => {
+    afterEach(() => clearHereFix());
+
+    test("with a fix, searches from here and keeps 'here' in the URL", async () => {
+      setHereFix(47.6062, -122.3321);
+      const { result } = renderHook(() => useSearch(null));
+      await act(async () => {
+        result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30", from_location: "here" }, "find");
+      });
+      expect(vi.mocked(searchCampsitesStream).mock.calls[0][0].from_location).toBe("here");
+      expect(window.location.search).toContain("from_location=here");
+      expect(window.location.href).not.toContain("47.6");
+    });
+
+    test("without one (a reload or someone's link), falls back to the user's city", async () => {
+      const user = { default_from: "bend" } as UserData;
+      const { result } = renderHook(() => useSearch(user));
+      await act(async () => {
+        result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30", from_location: "here" }, "find");
+      });
+      expect(vi.mocked(searchCampsitesStream).mock.calls[0][0].from_location).toBe("bend");
+      expect(result.current.activeSearchParams?.from_location).toBe("bend");
+    });
+
+    test("without one or a profile city, falls back to Seattle", async () => {
+      const { result } = renderHook(() => useSearch(null));
+      await act(async () => {
+        result.current.handleSearch({ start_date: "2026-06-01", end_date: "2026-06-30", from_location: "here" }, "find");
+      });
+      expect(vi.mocked(searchCampsitesStream).mock.calls[0][0].from_location).toBe("seattle");
+    });
+  });
+
   test("initial state: null results, not loading, no error", () => {
     const { result } = renderHook(() => useSearch(null));
 

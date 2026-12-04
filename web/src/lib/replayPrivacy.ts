@@ -11,6 +11,7 @@
  * microtask after React commits, ahead of any effect.
  */
 import { DRIVE_FROM } from "./bases";
+import { HERE } from "./nearMe";
 
 declare global {
   interface Window {
@@ -25,9 +26,11 @@ const MIN_LENGTH = 3;
 // The form's home bases, by key and label ("bend", "Bend, OR", "Bend"): city
 // names anyone could pick, not personal, and masking them would hide the
 // form's own options.
-const KNOWN = new Set(
-  DRIVE_FROM.flatMap(([key, label]) => [key, label.toLowerCase(), label.split(",")[0].toLowerCase()]),
-);
+// Also "here", the near-me placeholder: masking it would hit "Where" and "there".
+const KNOWN = new Set([
+  HERE,
+  ...DRIVE_FROM.flatMap(([key, label]) => [key, label.toLowerCase(), label.split(",")[0].toLowerCase()]),
+]);
 
 export function markPersonalText(value: string | null | undefined): void {
   const text = value?.trim();

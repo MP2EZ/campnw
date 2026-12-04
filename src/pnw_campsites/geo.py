@@ -105,11 +105,42 @@ class GeocodeError(ValueError):
     chained: both reach logs and PostHog's exception capture (SEC-16)."""
 
 
+# A "near me" origin from the phone's location: "@lat,lon". Rounded to two
+# decimals (~1 km), plenty for drive times, so the server never keeps or
+# routes a more exact position than that (FEAT-25).
+COORDINATE_ORIGIN_PREFIX = "@"
+_COORDINATE_DECIMALS = 2
+
+
+def parse_coordinate_origin(origin: str) -> tuple[float, float] | None:
+    """(lat, lon) for an "@lat,lon" origin, None for anything else.
+
+    Raises GeocodeError for a malformed or out-of-range one, without the
+    value in the message (SEC-16)."""
+    text = origin.strip()
+    if not text.startswith(COORDINATE_ORIGIN_PREFIX):
+        return None
+    parts = text[len(COORDINATE_ORIGIN_PREFIX):].split(",")
+    try:
+        if len(parts) != 2:
+            raise ValueError
+        lat, lon = (float(p) for p in parts)
+    except ValueError:
+        raise GeocodeError("Malformed location") from None
+    if not (math.isfinite(lat) and math.isfinite(lon)) or abs(lat) > 90 or abs(lon) > 180:
+        raise GeocodeError("Location out of range")
+    return round(lat, _COORDINATE_DECIMALS), round(lon, _COORDINATE_DECIMALS)
+
+
 async def geocode_address(address: str) -> tuple[float, float]:
     """Geocode an address via Nominatim. Returns (lat, lon).
 
+    A "near me" origin ("@lat,lon") is parsed here and never sent on.
     Raises GeocodeError if the address can't be resolved.
     """
+    coords = parse_coordinate_origin(address)
+    if coords is not None:
+        return coords
     if not address.strip() or len(address) > 200:
         raise ValueError("Address must be 1-200 characters")
     key = " ".join(address.lower().split())

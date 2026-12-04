@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "./lib/supabase";
 import { ApiError } from "./lib/network";
+import { apiOrigin } from "./lib/nearMe";
 
 // Native (Capacitor) builds load from capacitor://localhost, so relative
 // URLs would resolve against the local bundle. Point them at production.
@@ -401,7 +402,8 @@ export async function searchCampsitesStream(
   if (params.tags) query.set("tags", params.tags);
   if (params.name) query.set("name", params.name);
   if (params.source) query.set("source", params.source);
-  if (params.from_location) query.set("from", params.from_location);
+  const from = apiOrigin(params.from_location);
+  if (from) query.set("from", from);
   if (params.max_drive) query.set("max_drive", String(params.max_drive));
   if (params.mode) query.set("mode", params.mode);
   if (params.no_groups) query.set("no_groups", "true");

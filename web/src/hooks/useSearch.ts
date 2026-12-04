@@ -5,6 +5,8 @@ import { Capacitor } from "@capacitor/core";
 import { getPosthog, searchCampsitesStream, saveSearchHistory, track } from "../api";
 import { answerSentence } from "../results/answer";
 import { markPersonalText } from "../lib/replayPrivacy";
+import { DEFAULT_FROM } from "../lib/bases";
+import { hereFix, isHere } from "../lib/nearMe";
 import type {
   CampgroundResult, SearchParams, SearchResponse, SearchWarning,
   DiagnosisEvent, SearchTiming, UserData,
@@ -158,7 +160,12 @@ export function useSearch(user: UserData | null): UseSearchReturn {
       .slice(0, maxResults);
   }, [results, sourceFilter, maxResults]);
 
-  const handleSearch = useCallback(async (params: SearchParams, mode: SearchMode) => {
+  const handleSearch = useCallback(async (requested: SearchParams, mode: SearchMode) => {
+    // "Near me" without a position in memory (a reload, someone else's link,
+    // a history entry): search from a city instead, and say which (FEAT-25).
+    const params = isHere(requested.from_location) && !hereFix()
+      ? { ...requested, from_location: user?.default_from || DEFAULT_FROM }
+      : requested;
     lastSearchParams.current = params;
     lastSearchMode.current = mode;
     setActiveSearchParams(params);

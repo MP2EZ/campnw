@@ -147,7 +147,7 @@ describe("SearchBar", () => {
     const list = screen.getByRole("listbox", { name: "Campgrounds" });
     expect(box).toHaveAttribute("aria-controls", list.id);
     expect(within(list).getAllByRole("option")).toHaveLength(2);
-    expect(screen.getByRole("status")).toHaveTextContent("2 campgrounds found");
+    expect(screen.getByText("2 campgrounds found")).toHaveAttribute("role", "status");
 
     await user.keyboard("{ArrowDown}{ArrowDown}");
     const second = within(list).getByRole("option", { name: /Ohop Lake/ });
