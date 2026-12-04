@@ -100,7 +100,11 @@ function NearMeButton({ from, onChange }: { from: string; onChange: PanelProps["
   const statusId = useId();
   const [state, setState] = useState<Locating>("idle");
   const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    // Set here too: StrictMode runs the cleanup once before the real mount.
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const pending = state === "pending";
   const failed = state === "denied" || state === "unavailable";
   // Picking a city after a fix makes "Using your location" stale.

@@ -10,15 +10,23 @@ import { Capacitor } from "@capacitor/core";
  */
 export const HERE = "here";
 
-let fix: string | null = null;
+let fix: { origin: string; at: number } | null = null;
+
+// A fix this old is treated as gone: the app can sit in memory for days, and
+// "of you" measured from yesterday's campsite would be wrong.
+export const FIX_MAX_AGE_MS = 10 * 60 * 1000;
 
 export const isHere = (from: string | null | undefined): boolean => from === HERE;
 
 export function setHereFix(lat: number, lon: number): void {
-  fix = `@${lat.toFixed(2)},${lon.toFixed(2)}`.replace(/(^@|,)-(0\.00)/g, "$1$2");
+  const origin = `@${lat.toFixed(2)},${lon.toFixed(2)}`.replace(/(^@|,)-(0\.00)/g, "$1$2");
+  fix = { origin, at: Date.now() };
 }
 
-export const hereFix = (): string | null => fix;
+export function hereFix(): string | null {
+  if (fix && Date.now() - fix.at > FIX_MAX_AGE_MS) fix = null;
+  return fix?.origin ?? null;
+}
 
 export function clearHereFix(): void {
   fix = null;
@@ -26,7 +34,7 @@ export function clearHereFix(): void {
 
 /** The `from` the API gets: the fix for `here` (undefined without one), else as given. */
 export function apiOrigin(from: string | undefined): string | undefined {
-  return isHere(from) ? fix ?? undefined : from;
+  return isHere(from) ? hereFix() ?? undefined : from;
 }
 
 export type LocateResult = { ok: true } | { ok: false; reason: "denied" | "unavailable" };

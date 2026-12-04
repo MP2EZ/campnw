@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  HERE, apiOrigin, clearHereFix, hereFix, isHere, locate, setHereFix,
+  FIX_MAX_AGE_MS, HERE, apiOrigin, clearHereFix, hereFix, isHere, locate, setHereFix,
 } from "../lib/nearMe";
+import { markPersonalText } from "../lib/replayPrivacy";
 
 afterEach(() => clearHereFix());
 
@@ -28,6 +29,26 @@ describe("the here origin", () => {
     expect(apiOrigin("seattle")).toBe("seattle");
     expect(apiOrigin("123 Main St")).toBe("123 Main St");
     expect(apiOrigin(undefined)).toBeUndefined();
+  });
+
+  it("forgets a fix after ten minutes", () => {
+    vi.useFakeTimers();
+    try {
+      setHereFix(47.6, -122.3);
+      vi.advanceTimersByTime(FIX_MAX_AGE_MS - 1);
+      expect(hereFix()).toBe("@47.60,-122.30");
+      vi.advanceTimersByTime(2);
+      expect(hereFix()).toBeNull();
+      expect(apiOrigin(HERE)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("isn't added to the replay mask, which would mask 'Where'", () => {
+    delete window.__campablePersonalText;
+    markPersonalText(HERE);
+    expect(window.__campablePersonalText ?? []).not.toContain(HERE);
   });
 
   it("has no API origin without a fix (a reload or a shared link)", () => {
