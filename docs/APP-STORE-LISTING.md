@@ -69,10 +69,13 @@ character limits are Apple's. Pair with `docs/APP-PRIVACY-LABEL.md`.
 
 ## Screenshots
 
-6.9" iPhone (1320 × 2868), 3–5 shots, from the simulator on build 7:
+Uploaded 2026-12-04 to the "iPhone with Dynamic Island (medium display)" slot,
+which App Store Connect now scales to every iPhone size. Taken on the iPhone 17
+Pro Max simulator (1320 × 2868, `docs/app-store-screenshots/`) and resized to
+1206 × 2622 (`docs/app-store-screenshots/6.3/`):
 
-1. Results for "next weekend, near Seattle" with the answer line
+1. Results for a weekend search with the answer line
 2. A campground's site panel with open nights
-3. Watch sheet: alert me when a site opens
-4. Watchlist tab with one watch
-5. Map view
+3. Map view
+
+Build 7 (1.52.0) is attached to the version.
