@@ -89,7 +89,7 @@ describe("Terms page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /terms of service/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/last updated: 2026-12-05/i)).toBeInTheDocument();
+    expect(screen.getByText(/last updated: 2026-12-04/i)).toBeInTheDocument();
   });
 
   test("states the refund policy explicitly", () => {

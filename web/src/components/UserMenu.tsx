@@ -237,7 +237,10 @@ export function UserMenu() {
 
           {showDeleteConfirm && (
             <div className="user-menu-confirm" data-menu-panel tabIndex={-1}>
-              <p>Delete your account and all data? This cannot be undone.</p>
+              <p>
+                Delete your account and all data? This cannot be undone.
+                {isPro && " Pro ends now, and the rest of your paid period isn't refunded."}
+              </p>
               {deleteError && (
                 <p className="auth-error" role="alert">{deleteError}</p>
               )}

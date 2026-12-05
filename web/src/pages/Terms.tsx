@@ -15,7 +15,7 @@ export default function Terms() {
       <div className="legal-page">
         <header className="legal-header">
           <h1>Terms of Service</h1>
-          <p className="legal-meta">Last updated: 2026-12-05</p>
+          <p className="legal-meta">Last updated: 2026-12-04</p>
           <p className="about-lede">
             Short version: use Campable in good faith and cancel Pro any time
             from the Stripe portal. Our availability data is best-effort. The
@@ -49,7 +49,8 @@ export default function Terms() {
             for the rest of the period. If you were charged by mistake, or the
             law where you live gives you a right to a refund, email{" "}
             <a href="mailto:hello@campable.co">hello@campable.co</a> and
-            we&rsquo;ll sort it out.
+            we&rsquo;ll sort it out. The one other exception is a change to
+            these terms you don&rsquo;t accept (see below).
           </p>
         </section>
 
