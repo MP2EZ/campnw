@@ -15,7 +15,7 @@ export default function Terms() {
       <div className="legal-page">
         <header className="legal-header">
           <h1>Terms of Service</h1>
-          <p className="legal-meta">Last updated: 2026-05-31</p>
+          <p className="legal-meta">Last updated: 2026-12-04</p>
           <p className="about-lede">
             Short version: use Campable in good faith and cancel Pro any time
             from the Stripe portal. Our availability data is best-effort. The
@@ -42,12 +42,15 @@ export default function Terms() {
         <section className="legal-section" aria-labelledby="refund-heading">
           <h2 id="refund-heading">Refund policy</h2>
           <p>
-            If Pro isn&rsquo;t doing what you wanted, email{" "}
-            <a href="mailto:hello@campable.co">hello@campable.co</a>{" "}
-            within 30 days of charge and we&rsquo;ll refund it without forms
-            or follow-up questions. After 30 days, you can cancel in one
-            click from the Stripe portal. You won&rsquo;t be charged again,
-            but the current period isn&rsquo;t refunded.
+            Pro payments aren&rsquo;t refunded. You can cancel any time, in one
+            click from the Stripe portal: you won&rsquo;t be charged again, and
+            Pro stays on until the end of the period you&rsquo;ve paid for.
+            Deleting your account cancels Pro straight away, with no refund
+            for the rest of the period. If you were charged by mistake, or the
+            law where you live gives you a right to a refund, email{" "}
+            <a href="mailto:hello@campable.co">hello@campable.co</a> and
+            we&rsquo;ll sort it out. The one other exception is a change to
+            these terms you don&rsquo;t accept (see below).
           </p>
         </section>
 

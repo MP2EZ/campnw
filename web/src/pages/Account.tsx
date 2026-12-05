@@ -103,6 +103,7 @@ export default function Account({
         <h1 tabIndex={-1} ref={headingRef}>Delete account</h1>
         <p className="account-note">
           Delete your account and all its data? This can't be undone.
+          {isPro && " Pro ends now, and the rest of your paid period isn't refunded."}
         </p>
         {deleteError && <p className="auth-error" role="alert">{deleteError}</p>}
         <div className="account-group">

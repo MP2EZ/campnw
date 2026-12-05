@@ -104,25 +104,39 @@ def create_checkout_session(
     success_url = _env("STRIPE_SUCCESS_URL", SUCCESS_URL_DEFAULT)
     cancel_url = _env("STRIPE_CANCEL_URL", CANCEL_URL_DEFAULT)
 
-    if not customer_id:
-        customer = client.v1.customers.create(
+    def new_customer() -> str:
+        return client.v1.customers.create(
             params={
                 "email": email,
                 "metadata": {"campable_user_id": str(user_id)},
             },
-        )
-        customer_id = customer.id
+        ).id
 
-    session = client.v1.checkout.sessions.create(
-        params={
-            "mode": "subscription",
-            "customer": customer_id,
-            "client_reference_id": str(user_id),
-            "line_items": [{"price": price_id, "quantity": 1}],
-            "success_url": success_url,
-            "cancel_url": cancel_url,
-        },
-    )
+    def session_for(customer: str):
+        return client.v1.checkout.sessions.create(
+            params={
+                "mode": "subscription",
+                "customer": customer,
+                "client_reference_id": str(user_id),
+                "line_items": [{"price": price_id, "quantity": 1}],
+                "success_url": success_url,
+                "cancel_url": cancel_url,
+            },
+        )
+
+    if not customer_id:
+        customer_id = new_customer()
+    try:
+        session = session_for(customer_id)
+    except InvalidRequestError as e:
+        # A stored customer this key can't see: a test-mode one after the
+        # switch to live, or one deleted in Stripe. Start a new one; the
+        # caller saves the id we return.
+        if e.code != "resource_missing" or e.param != "customer":
+            raise
+        logger.warning("Stripe customer for user %d not found; creating a new one", user_id)
+        customer_id = new_customer()
+        session = session_for(customer_id)
     return session.url, customer_id
 
 
