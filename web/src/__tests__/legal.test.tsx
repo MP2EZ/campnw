@@ -89,16 +89,19 @@ describe("Terms page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /terms of service/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/last updated: 2026-05-31/i)).toBeInTheDocument();
+    expect(screen.getByText(/last updated: 2026-12-05/i)).toBeInTheDocument();
   });
 
-  test("states the 30-day refund policy explicitly", () => {
-    // Stripe's account-review keyword scan looks for the phrase.
+  test("states the refund policy explicitly", () => {
+    // Stripe's account review looks for a stated refund policy (MAINT-32:
+    // no refunds; cancel any time, Pro runs to the end of the paid period).
     renderPage(<Terms />);
     expect(
       screen.getByRole("heading", { level: 2, name: /refund policy/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/within 30 days of charge/i)).toBeInTheDocument();
+    expect(screen.getByText(/payments aren.t refunded/i)).toBeInTheDocument();
+    expect(screen.getByText(/until the end of the period you.ve paid for/i)).toBeInTheDocument();
+    expect(screen.queryByText(/within 30 days/i)).not.toBeInTheDocument();
   });
 
   test("names Washington as governing jurisdiction", () => {

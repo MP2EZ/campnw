@@ -174,7 +174,7 @@ export default function Pricing() {
             <dt>How do I cancel?</dt>
             <dd>
               One click in the Stripe portal. You keep Pro access through the
-              end of your paid period.
+              end of your paid period. Payments aren&rsquo;t refunded.
             </dd>
 
             <dt>What happens to my watches if I downgrade?</dt>
