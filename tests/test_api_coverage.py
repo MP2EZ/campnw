@@ -393,3 +393,25 @@ class TestResultFormatting:
                     return
 
         pytest.fail("No result event found in SSE stream")
+
+
+class TestNearMeIsNeverStored:
+    """A "near me" position is never kept: history and profiles hold the
+    placeholder, not coordinates (FEAT-25)."""
+
+    def test_history_stores_here_for_a_coordinate_origin(self, api_client: TestClient):
+        _, headers = signup_and_auth(api_client, display_name=None)
+        api_client.post(
+            "/api/search-history",
+            json={"params": {"from_location": "@47.61,-122.33"}, "result_count": 3},
+            headers=headers,
+        )
+        history = api_client.get("/api/search-history", headers=headers).json()
+        assert "47.61" not in json.dumps(history)
+        assert history[0]["params"]["from_location"] == "here"
+
+    def test_profile_rejects_a_coordinate_or_here_default(self, api_client: TestClient):
+        _, headers = signup_and_auth(api_client, display_name=None)
+        for value in ("@47.61,-122.33", "here"):
+            resp = api_client.patch("/api/auth/me", json={"default_from": value}, headers=headers)
+            assert resp.status_code == 422, value

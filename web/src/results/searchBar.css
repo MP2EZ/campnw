@@ -235,6 +235,20 @@
   font-size: var(--text-base);
   color: var(--text-muted);
 }
+.sb-note-error { color: var(--error-text); }
+
+/* Drive from + "Use my location" (FEAT-25). */
+.sb-from {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.sb-near-me {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.sb-link[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 
 .sb-name-row {
   display: flex;

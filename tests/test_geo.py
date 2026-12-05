@@ -13,6 +13,7 @@ from pnw_campsites.geo import (
     get_accurate_drive_minutes,
     haversine_miles,
     is_known_base,
+    parse_coordinate_origin,
     resolve_base,
 )
 
@@ -306,3 +307,39 @@ class TestKnownBases:
         for name, (lat, lon) in KNOWN_BASES.items():
             assert 30.0 < lat < 50.0, f"{name} lat {lat} out of range"
             assert -130.0 < lon < -100.0, f"{name} lon {lon} out of range"
+
+
+class TestCoordinateOrigin:
+    """A "near me" origin is "@lat,lon" from the phone. It never goes to
+    Nominatim, and it's rounded to ~1 km whatever the client sent."""
+
+    def test_parses_and_rounds(self):
+        assert parse_coordinate_origin("@47.6062,-122.3321") == (47.61, -122.33)
+
+    def test_tolerates_spaces(self):
+        assert parse_coordinate_origin(" @45.5, -122.6 ") == (45.5, -122.6)
+
+    def test_not_a_coordinate(self):
+        assert parse_coordinate_origin("Seattle, WA") is None
+        assert parse_coordinate_origin("47.6,-122.3") is None
+
+    @pytest.mark.parametrize(
+        "bad", ["@91,0", "@0,181", "@-91,0", "@abc,def", "@47.6", "@nan,0", "@inf,0", "@"]
+    )
+    def test_malformed_raises_without_echoing(self, bad):
+        with pytest.raises(GeocodeError) as exc:
+            parse_coordinate_origin(bad)
+        assert bad.strip("@") not in str(exc.value) or bad == "@"
+
+    @respx.mock(assert_all_called=False)
+    async def test_geocode_address_skips_nominatim(self, respx_mock):
+        route = respx_mock.get("https://nominatim.openstreetmap.org/search")
+        assert await geocode_address("@47.6062,-122.3321") == (47.61, -122.33)
+        assert not route.called
+
+    @respx.mock(assert_all_called=False)
+    async def test_malformed_coordinate_never_reaches_nominatim(self, respx_mock):
+        route = respx_mock.get("https://nominatim.openstreetmap.org/search")
+        with pytest.raises(GeocodeError):
+            await geocode_address("@200,200")
+        assert not route.called

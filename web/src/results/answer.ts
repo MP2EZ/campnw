@@ -1,5 +1,6 @@
 import type { SearchParams } from "../api";
 import { KNOWN_BASE_KEYS } from "../lib/bases";
+import { isHere } from "../lib/nearMe";
 import { formatDateRange, parseIsoDate } from "../lib/dates";
 import { SOURCE_NAMES } from "../lib/sources";
 
@@ -109,7 +110,7 @@ function within(p: SearchParams | null): string {
   const span = hoursLabel(p.max_drive);
   if (!p.from_location) return ` within ${span}${span.endsWith("hour") ? "’s" : "’"} drive`;
   const key = p.from_location.toLowerCase();
-  const place = KNOWN_BASE_KEYS.includes(key) ? key[0].toUpperCase() + key.slice(1) : p.from_location;
+  const place = isHere(key) ? "you" : KNOWN_BASE_KEYS.includes(key) ? key[0].toUpperCase() + key.slice(1) : p.from_location;
   return ` within ${span} of ${place}`;
 }
 
