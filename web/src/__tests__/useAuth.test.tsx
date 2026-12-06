@@ -392,6 +392,10 @@ describe("useAuth", () => {
     });
 
     expect(outcome).toEqual({ needsConfirmation: true });
+    expect(mockTrack).toHaveBeenCalledWith(
+      "signup",
+      expect.objectContaining({ needs_confirmation: 1, already_registered: 1 }),
+    );
     const props = mockTrack.mock.calls.flatMap((c) => JSON.stringify(c[1] ?? {}));
     expect(props.join(" ")).not.toContain("taken@example.com");
   });
