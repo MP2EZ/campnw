@@ -201,7 +201,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // With "Confirm email" on, signUp returns no session, for a new address and
   // for one that's already registered alike, so the caller can't tell them
-  // apart. With it off, a session comes back and onAuthStateChange signs in.
+  // apart. With it off, a session comes back and onAuthStateChange signs in,
+  // and a registered address gets 422 user_already_exists instead: that is
+  // shown as the same "check your email" result, so signup never reveals
+  // which emails have accounts (MAINT-59).
   const handleSignup = useCallback(
     async (email: string, password: string, displayName?: string) => {
       const { data, error } = await supabase.auth.signUp({
@@ -212,12 +215,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           emailRedirectTo: confirmRedirectUrl(),
         },
       });
-      if (error) throw new Error(error.message);
-      const needsConfirmation = !data.session;
+      const alreadyRegistered = error?.code === "user_already_exists";
+      if (error && !alreadyRegistered) throw new Error(error.message);
+      const needsConfirmation = alreadyRegistered || !data.session;
       track("signup", {
         method: "password",
         has_display_name: displayName ? 1 : 0,
         needs_confirmation: needsConfirmation ? 1 : 0,
+        already_registered: alreadyRegistered ? 1 : 0,
       });
       return { needsConfirmation };
     },
