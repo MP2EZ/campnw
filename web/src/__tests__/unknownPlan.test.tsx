@@ -115,6 +115,32 @@ describe("account menu", () => {
   });
 });
 
+describe("a plan that may be out of date", () => {
+  test("Free, but the re-check failed: the delete confirmation still warns", async () => {
+    // Returning from Checkout loads the plan a second time.
+    window.history.replaceState({}, "", "/?billing=success");
+    getBillingStatus.mockResolvedValueOnce(FREE).mockRejectedValue(new TypeError("Load failed"));
+    await show(menuTree());
+    expect(getBillingStatus).toHaveBeenCalledTimes(2);
+    await openMenu("Delete account");
+    expect(screen.getByText(MAYBE_PRO_WARNING)).toBeInTheDocument();
+  });
+
+  test("switching accounts doesn't show the previous account's plan", async () => {
+    getBillingStatus.mockResolvedValueOnce(FREE).mockReturnValue(new Promise(() => {}));
+    const { rerender } = await show(menuTree());
+    await openMenu("Billing");
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    auth.user = { ...USER, id: 2 };
+    rerender(menuTree());
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expectNoPlanClaim();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete account" }));
+    expect(screen.getByText(MAYBE_PRO_WARNING)).toBeInTheDocument();
+  });
+});
+
 describe("Account page", () => {
   test("a load still in flight isn't Free", async () => {
     getBillingStatus.mockReturnValue(new Promise(() => {}));
