@@ -72,27 +72,36 @@ test("New Pro user can cancel via Customer Portal", async ({ page }) => {
   // Register before the first click so the request can't be missed.
   const cancelSubmitted = page.waitForResponse(
     (r) => r.request().method() === "POST" && /\/subscriptions\/[^/]+\/cancel\b/.test(r.url()),
-    { timeout: 30_000 },
+    { timeout: 90_000 },
   );
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /stripe\.com/.test(r.url()))
+      console.log("TEMP POST", new URL(r.url()).pathname.replace(/[A-Za-z]+_[A-Za-z0-9_]{8,}/g, "<id>"));
+  });
 
-  // Since 2026-12-03 the Portal home lists plans as links and the cancel button
-  // sits on the plan's own page; before that it was on the home page.
-  const cancelEntry = page.getByText("Cancel subscription", { exact: true }).first();
+  // Since 2026-12-03 the Portal home lists plans as links, and a "Cancel plan"
+  // link sits on the plan's own page. Before that, "Cancel subscription" was on
+  // the home page. Accept both wordings.
+  const cancelCopy = /^cancel (subscription|plan)$/i;
+  const cancelEntry = page.getByRole("link", { name: cancelCopy }).first();
   const planLink = page.getByRole("region", { name: "Active plans" }).getByRole("link").first();
   await cancelEntry.or(planLink).first().waitFor();
   if (!(await cancelEntry.isVisible())) await planLink.click();
   if (!(await appears(cancelEntry, 15_000))) await logPortal(page, "no cancel entry");
   await cancelEntry.click();
 
-  const survey = page.getByRole("alertdialog", { name: /cancel your subscription/i });
-  if (await appears(survey)) {
+  const survey = page.getByRole("alertdialog", { name: /cancel your (subscription|plan)/i });
+  const confirmCancel = page.getByRole("button", { name: cancelCopy });
+  await survey.or(confirmCancel).first().waitFor().catch(() => logPortal(page, "no confirm step"));
+  await logPortal(page, "TEMP after entry click");
+  if (await appears(survey, 5_000)) {
     await survey.getByRole("button", { name: "Continue to cancellation" }).click();
     await expect(survey).toBeHidden({ timeout: 15_000 });
   }
-
-  const confirmCancel = page.getByRole("button", { name: "Cancel subscription" });
   if (await appears(confirmCancel)) {
     await confirmCancel.click();
+    await page.waitForTimeout(4_000);
+    await logPortal(page, "TEMP after confirm click");
   }
 
   // Wait on our own request, not networkidle: goto() below would abort the
