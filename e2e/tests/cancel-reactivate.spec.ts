@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import { signupFresh, skipOnboarding } from "../fixtures/auth";
 import { payWithCard, waitForProBadge } from "../fixtures/stripe";
 
@@ -8,6 +8,20 @@ async function appears(locator: Locator, timeout = 10_000): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+/**
+ * Print what the Portal shows, so a Stripe change is readable from the CI log
+ * without the trace. The repo's logs are public: strip URLs (they carry session
+ * tokens) and emails.
+ */
+async function logPortal(page: Page, label: string): Promise<void> {
+  const snapshot = await page.locator("body").ariaSnapshot();
+  const redacted = snapshot
+    .replace(/\/url: .*/g, "/url: <url>")
+    .replace(/https?:\/\/\S+/g, "<url>")
+    .replace(/\S+@\S+/g, "<email>");
+  console.log(`Stripe Portal (${label}):\n${redacted}`);
 }
 
 /**
@@ -61,15 +75,13 @@ test("New Pro user can cancel via Customer Portal", async ({ page }) => {
     { timeout: 30_000 },
   );
 
+  // Since 2026-12-03 the Portal home lists plans as links and the cancel button
+  // sits on the plan's own page; before that it was on the home page.
   const cancelEntry = page.getByText("Cancel subscription", { exact: true }).first();
-  if (!(await appears(cancelEntry, 15_000))) {
-    // Print what the Portal offered, so a Stripe change is readable from the
-    // CI log without the trace. URLs carry session tokens; strip them.
-    const snapshot = await page.locator("body").ariaSnapshot();
-    console.log(
-      `Portal at failure:\n${snapshot.replace(/(https?:\/\/|\/p\/)\S+/g, "<url>").replace(/\S+@\S+/g, "<email>")}`,
-    );
-  }
+  const planLink = page.getByRole("region", { name: "Active plans" }).getByRole("link").first();
+  await cancelEntry.or(planLink).first().waitFor();
+  if (!(await cancelEntry.isVisible())) await planLink.click();
+  if (!(await appears(cancelEntry, 15_000))) await logPortal(page, "no cancel entry");
   await cancelEntry.click();
 
   const survey = page.getByRole("alertdialog", { name: /cancel your subscription/i });
@@ -85,7 +97,10 @@ test("New Pro user can cancel via Customer Portal", async ({ page }) => {
 
   // Wait on our own request, not networkidle: goto() below would abort the
   // cancel POST in flight. If it never fires, the cancel didn't happen.
-  await cancelSubmitted;
+  await cancelSubmitted.catch(async (error) => {
+    await logPortal(page, "cancel never submitted");
+    throw error;
+  });
 
   // Step 3: back to campable, which checks our webhook -> DB -> UI chain.
   // Reload inside the retry because BillingProvider fetches status once on
