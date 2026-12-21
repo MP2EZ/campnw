@@ -28,6 +28,7 @@ vi.mock("../hooks/useAuth", () => ({ useAuth: () => AUTH }));
 
 import TripsPage from "../pages/TripsPage";
 import { SIGN_IN_EVENT } from "../lib/signIn";
+import { trackReconnect } from "./reconnect";
 
 const TRIP = {
   id: 7,
@@ -143,10 +144,11 @@ describe("TripsPage offline (item 19)", () => {
 
   test("loads again by itself when the connection returns", async () => {
     mockGetTrips.mockRejectedValueOnce(new TypeError("Load failed"));
+    const reconnect = trackReconnect();
     renderPage();
     await screen.findByRole("alert");
     mockGetTrips.mockResolvedValueOnce([TRIP]);
-    window.dispatchEvent(new Event("online"));
+    await reconnect();
     expect(await screen.findByText("Rainier Weekend")).toBeInTheDocument();
   });
 });

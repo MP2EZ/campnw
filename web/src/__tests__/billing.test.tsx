@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, vi } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
+import { trackReconnect } from "./reconnect";
 
 vi.mock("../lib/supabase", () => ({
   supabase: {
@@ -204,6 +205,7 @@ describe("useBilling", () => {
 
     const { BillingProvider, useBilling } = await import("../hooks/useBilling");
     const Probe = limitProbe(useBilling);
+    const reconnect = trackReconnect();
     render(
       <BillingProvider>
         <Probe />
@@ -221,7 +223,7 @@ describe("useBilling", () => {
         is_pro: true, watch_limit: null, planner_session_limit: 100, configured: true,
       }), { status: 200 }),
     );
-    window.dispatchEvent(new Event("online"));
+    await reconnect();
     await waitFor(() => {
       expect(screen.getByTestId("probe")).toHaveTextContent("pro:true limit:null");
     });
