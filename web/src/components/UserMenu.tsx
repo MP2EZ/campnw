@@ -3,10 +3,11 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useBilling } from "../hooks/useBilling";
 import { deleteAccount, exportData } from "../api";
+import { DeletePlanWarning } from "./DeletePlanWarning";
 
 export function UserMenu() {
   const { user, logout, updateProfile } = useAuth();
-  const { isPro, status, openPortal, startCheckout } = useBilling();
+  const { isPro, status, failed: billingFailed, openPortal, startCheckout } = useBilling();
   const [open, setOpen] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const [showBilling, setShowBilling] = useState(false);
@@ -154,7 +155,12 @@ export function UserMenu() {
             <div className="billing-status" data-menu-panel tabIndex={-1}>
               <div className="billing-status-row">
                 <span className="label">Plan</span>
-                <strong>{isPro ? "Pro ($5/mo)" : "Free"}</strong>
+                <strong>
+                  {/* Never "Free" for a plan we don't know (item 65). */}
+                  {!status
+                    ? billingFailed ? "Couldn't load your plan" : "Loading…"
+                    : isPro ? "Pro ($5/mo)" : "Free"}
+                </strong>
               </div>
               {status?.subscription_expires_at && (
                 <p className="billing-expires-note">
@@ -204,7 +210,7 @@ export function UserMenu() {
                 >
                   {billingActionPending ? "Opening Stripe…" : "Upgrade to Pro"}
                 </button>
-              ) : (
+              ) : status ? (
                 <Link
                   to="/pricing"
                   className="user-menu-item"
@@ -212,7 +218,7 @@ export function UserMenu() {
                 >
                   See pricing
                 </Link>
-              )}
+              ) : null}
               <button
                 className="user-menu-item"
                 onClick={() => setShowBilling(false)}
@@ -239,7 +245,7 @@ export function UserMenu() {
             <div className="user-menu-confirm" data-menu-panel tabIndex={-1}>
               <p>
                 Delete your account and all data? This cannot be undone.
-                {isPro && " Pro ends now, and the rest of your paid period isn't refunded."}
+                <DeletePlanWarning />
               </p>
               {deleteError && (
                 <p className="auth-error" role="alert">{deleteError}</p>
