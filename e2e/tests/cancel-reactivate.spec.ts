@@ -61,7 +61,16 @@ test("New Pro user can cancel via Customer Portal", async ({ page }) => {
     { timeout: 30_000 },
   );
 
-  await page.getByText("Cancel subscription", { exact: true }).first().click();
+  const cancelEntry = page.getByText("Cancel subscription", { exact: true }).first();
+  if (!(await appears(cancelEntry, 15_000))) {
+    // Print what the Portal offered, so a Stripe change is readable from the
+    // CI log without the trace. URLs carry session tokens; strip them.
+    const snapshot = await page.locator("body").ariaSnapshot();
+    console.log(
+      `Portal at failure:\n${snapshot.replace(/(https?:\/\/|\/p\/)\S+/g, "<url>").replace(/\S+@\S+/g, "<email>")}`,
+    );
+  }
+  await cancelEntry.click();
 
   const survey = page.getByRole("alertdialog", { name: /cancel your subscription/i });
   if (await appears(survey)) {
