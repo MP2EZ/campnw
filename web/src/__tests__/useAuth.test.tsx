@@ -375,6 +375,46 @@ describe("useAuth", () => {
     expect(outcome).toEqual({ needsConfirmation: false });
   });
 
+  // MAINT-59: with "Confirm email" off, Supabase answers 422
+  // user_already_exists for a registered address. Showing that lets anyone
+  // probe which emails have accounts, so it must look like a new signup.
+  test("signup with a registered email reports needsConfirmation like a new one", async () => {
+    mockSignUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "User already registered", code: "user_already_exists", status: 422 },
+    });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    let outcome: { needsConfirmation: boolean } | undefined;
+    await act(async () => {
+      outcome = await result.current.signup("taken@example.com", "password123");
+    });
+
+    expect(outcome).toEqual({ needsConfirmation: true });
+    expect(mockTrack).toHaveBeenCalledWith(
+      "signup",
+      expect.objectContaining({ needs_confirmation: 1, already_registered: 1 }),
+    );
+    const props = mockTrack.mock.calls.flatMap((c) => JSON.stringify(c[1] ?? {}));
+    expect(props.join(" ")).not.toContain("taken@example.com");
+  });
+
+  test("signup still throws other Supabase errors", async () => {
+    mockSignUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { message: "Password should be at least 6 characters", code: "weak_password", status: 422 },
+    });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await expect(
+      act(async () => {
+        await result.current.signup("test@example.com", "123");
+      })
+    ).rejects.toThrow("Password should be at least 6 characters");
+  });
+
   test("login with an unconfirmed email throws a plain explanation", async () => {
     mockSignInWithPassword.mockResolvedValue({
       error: { message: "Email not confirmed", code: "email_not_confirmed" },

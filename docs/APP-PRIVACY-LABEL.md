@@ -64,8 +64,9 @@ browser, `web/src/hooks/useBilling.ts:161`); Sensitive Info; Contacts; Emails or
 Text Messages; Photos or Videos; Audio; Gameplay Content; Customer Support;
 Browsing History; Advertising Data; Other Usage Data; Crash Data (there is no
 native crash reporter until INFRA-24; JavaScript exceptions are under Other
-Diagnostic Data); Other Data Types. The app doesn't read the phone's GPS today;
-FEAT-25 will keep Precise Location with App Functionality.
+Diagnostic Data); Other Data Types. Since v1.51.0 (FEAT-25) the app reads the
+phone's position only after "Use my location"; that stays under Precise
+Location, App Functionality only.
 
 ## Why these choices (for Max to check)
 

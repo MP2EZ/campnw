@@ -1,7 +1,7 @@
 {
   "name": "web",
   "private": true,
-  "version": "1.52.0",
+  "version": "1.52.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -56,11 +56,12 @@
     "rollup-plugin-visualizer": "^7.0.1",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.57.0",
-    "vite": "^8.0.1",
+    "vite": "^8.3.8",
     "vitest": "^4.1.0"
   },
   "overrides": {
     "@capacitor/android": "8.5.3",
+    "plist": "^5.2.2",
     "tar": "^8.0.5"
   }
 }
