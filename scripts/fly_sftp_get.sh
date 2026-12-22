@@ -4,6 +4,7 @@
 #
 # Usage: fly_sftp_get.sh <remote-path> <local-path>
 # RETRY_DELAY: seconds before the first retry, doubled each time (default 30).
+# ATTEMPT_TIMEOUT: seconds before a hung attempt is stopped (default 300).
 set -euo pipefail
 
 remote=$1
@@ -12,7 +13,7 @@ attempts=4
 delay=${RETRY_DELAY:-30}
 
 for ((i = 1; i <= attempts; i++)); do
-  if flyctl ssh sftp get "$remote" "$dest"; then
+  if timeout -k 10 "${ATTEMPT_TIMEOUT:-300}" flyctl ssh sftp get "$remote" "$dest"; then
     exit 0
   fi
   # flyctl refuses to overwrite, so a partial file would fail every retry.

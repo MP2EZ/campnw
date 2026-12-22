@@ -29,6 +29,8 @@ env:
 jobs:
   backup:
     runs-on: ubuntu-latest
+    # Two downloads that each use every attempt and wait take about 49 min.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -37,18 +39,23 @@ jobs:
       - name: Install age
         run: sudo apt-get update -q && sudo apt-get install -y -q age
 
+      # Set once: retries can cross midnight UTC, and later steps look files up
+      # by this date.
+      - name: Set backup date
+        run: echo "BACKUP_DATE=$(date +%Y%m%d)" >> "$GITHUB_ENV"
+
       - name: Download production DBs
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/plain"
-          scripts/fly_sftp_get.sh /app/data/watches.db "$RUNNER_TEMP/plain/watches-$(date +%Y%m%d).db"
-          scripts/fly_sftp_get.sh /app/data/registry.db "$RUNNER_TEMP/plain/registry-$(date +%Y%m%d).db"
+          scripts/fly_sftp_get.sh /app/data/watches.db "$RUNNER_TEMP/plain/watches-$BACKUP_DATE.db"
+          scripts/fly_sftp_get.sh /app/data/registry.db "$RUNNER_TEMP/plain/registry-$BACKUP_DATE.db"
 
       - name: Verify DB integrity
         run: |
           for name in watches registry; do
-            db="$RUNNER_TEMP/plain/$name-$(date +%Y%m%d).db"
+            db="$RUNNER_TEMP/plain/$name-$BACKUP_DATE.db"
             # sqlite3 reports "ok" for a missing or empty file, so check size first.
             [ -s "$db" ] || { echo "::error::$name backup missing or empty"; exit 1; }
             echo "Checking $(basename "$db")..."
@@ -60,7 +67,7 @@ jobs:
       - name: Encrypt
         run: |
           mkdir -p encrypted
-          name="db-backup-$(date +%Y%m%d)"
+          name="db-backup-$BACKUP_DATE"
           tar -C "$RUNNER_TEMP/plain" -czf - . \
             | age -r "$BACKUP_AGE_RECIPIENT" -o "encrypted/$name.tar.gz.age"
           rm -rf "$RUNNER_TEMP/plain"

@@ -19,6 +19,7 @@ n=$(wc -l < "$STUB_DIR/calls")
 dest="$5"
 if [ -e "$dest" ]; then echo "file already exists" >&2; exit 1; fi
 if [ "$n" -le "$STUB_FAILURES" ]; then
+  if [ -n "${STUB_HANG:-}" ]; then exec sleep 20; fi
   if [ -n "${STUB_PARTIAL:-}" ]; then printf partial > "$dest"; fi
   echo "Error: server returned a non-200 status code: 503" >&2
   exit 1
@@ -87,3 +88,10 @@ def test_persistent_failure_exits_nonzero_and_leaves_no_file(run):
     assert not dest.exists()
     assert "::error::" in result.stdout
     assert "503" in result.stderr
+
+
+def test_hung_download_is_stopped_and_retried(run):
+    result, attempts, dest = run(failures=1, STUB_HANG="1", ATTEMPT_TIMEOUT="1")
+    assert result.returncode == 0
+    assert len(attempts) == 2
+    assert dest.read_text() == "complete"
