@@ -42,8 +42,8 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           mkdir -p "$RUNNER_TEMP/plain"
-          flyctl ssh sftp get /app/data/watches.db "$RUNNER_TEMP/plain/watches-$(date +%Y%m%d).db"
-          flyctl ssh sftp get /app/data/registry.db "$RUNNER_TEMP/plain/registry-$(date +%Y%m%d).db"
+          scripts/fly_sftp_get.sh /app/data/watches.db "$RUNNER_TEMP/plain/watches-$(date +%Y%m%d).db"
+          scripts/fly_sftp_get.sh /app/data/registry.db "$RUNNER_TEMP/plain/registry-$(date +%Y%m%d).db"
 
       - name: Verify DB integrity
         run: |
