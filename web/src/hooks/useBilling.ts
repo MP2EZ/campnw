@@ -28,7 +28,8 @@ import { onReconnect } from "../lib/network";
 interface BillingContextValue {
   status: BillingStatus | null;
   loading: boolean;
-  /** The last load failed; `status` may be stale or null (item 19). */
+  /** The last load failed; `status` may be stale or null (item 19). While
+   * `status` is null the plan is unknown, and `isPro` false doesn't mean Free. */
   failed: boolean;
   isPro: boolean;
   /** null means unlimited (Pro); a number is the free-tier cap. */
@@ -39,6 +40,12 @@ interface BillingContextValue {
   startCheckout: () => Promise<void>;
   /** Open Stripe Customer Portal in the same tab. */
   openPortal: () => Promise<void>;
+}
+
+interface LoadResult {
+  forUser: number | undefined;
+  status: BillingStatus | null;
+  failed: boolean;
 }
 
 const BillingContext = createContext<BillingContextValue | null>(null);
@@ -63,18 +70,21 @@ function stripBillingParam(params: URLSearchParams) {
 export function BillingProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id;
-  const [status, setStatus] = useState<BillingStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  // Whose status `status` is: a failed load after a sign-out or account
-  // switch must not leave the previous account's plan on screen.
-  const statusForRef = useRef<number | undefined | null>(null);
+  // The last load, and whose it was (undefined: signed out). A sign-in,
+  // sign-out or account switch must not leave the previous one's plan on
+  // screen, neither while the new load runs nor after it fails (item 65).
+  const [loaded, setLoaded] = useState<LoadResult | null>(null);
+  const mine = loaded && loaded.forUser === userId ? loaded : null;
+  const status = mine?.status ?? null;
+  const failed = mine?.failed ?? false;
+  const loading = mine === null;
   const userIdRef = useRef(userId);
   // Declared before the load effect below, so it runs first.
   useEffect(() => { userIdRef.current = userId; }, [userId]);
 
-  const apply = useCallback((s: BillingStatus) => {
-    setStatus(s);
+  const apply = useCallback((s: BillingStatus, forUser: number | undefined) => {
+    if (forUser !== userIdRef.current) return;
+    setLoaded({ forUser, status: s, failed: false });
     // Registering plan as a super property makes every subsequent event
     // segmentable by tier without touching any individual call site.
     getPosthog()?.register({
@@ -88,20 +98,19 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     try {
       const s = await getBillingStatus();
       if (forUser !== userIdRef.current) return null;
-      statusForRef.current = forUser;
-      apply(s);
-      setFailed(false);
+      apply(s, forUser);
       return s;
     } catch {
       // Unreachable or failing: keep what we last knew. Falling back to Free
       // showed a paying user "7 of 3 watches · Upgrade to Pro" (item 19).
       // Loaded again when the connection returns.
       if (forUser !== userIdRef.current) return null;
-      if (statusForRef.current !== forUser) setStatus(null);
-      setFailed(true);
+      setLoaded((prev) => ({
+        forUser,
+        status: prev && prev.forUser === forUser ? prev.status : null,
+        failed: true,
+      }));
       return null;
-    } finally {
-      setLoading(false);
     }
   }, [apply]);
 
@@ -152,7 +161,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         initial: first,
         fetchOnce: getBillingStatus,
         delaysMs: PORTAL_RETURN_POLL_MS,
-        onValue: apply,
+        onValue: (s) => apply(s, userId),
         key: statusKey,
       });
     });
@@ -216,6 +225,8 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     openPortal: handleOpenPortal,
   };
 
+  // The callbacks read userIdRef when called, never during render.
+  // eslint-disable-next-line react-hooks/refs
   return createElement(BillingContext.Provider, { value }, children);
 }
 

@@ -7,6 +7,7 @@ import { useAnalyticsConsent } from "../hooks/useAnalyticsConsent";
 import { deleteAccount, exportData } from "../api";
 import { requestSignIn } from "../lib/signIn";
 import { openAppSettings } from "../lib/nativePush";
+import { DeletePlanWarning } from "../components/DeletePlanWarning";
 import { PreferencesForm } from "../components/UserMenu";
 import { IconCheck } from "../icons";
 import { shareTextFile } from "../lib/shareFile";
@@ -103,7 +104,7 @@ export default function Account({
         <h1 tabIndex={-1} ref={headingRef}>Delete account</h1>
         <p className="account-note">
           Delete your account and all its data? This can't be undone.
-          {isPro && " Pro ends now, and the rest of your paid period isn't refunded."}
+          <DeletePlanWarning />
         </p>
         {deleteError && <p className="auth-error" role="alert">{deleteError}</p>}
         <div className="account-group">
@@ -195,8 +196,10 @@ export default function Account({
           <h2 className="account-group-title">Plan</h2>
           <div className="account-group">
             <div className="account-row account-row--static">
-              {/* Not "Free" for a paying user whose plan didn't load (item 19). */}
-              {!status && billingFailed ? "Couldn't load your plan" : isPro ? "Pro" : "Free"}
+              {/* Never "Free" for a plan we don't know (items 19, 65). */}
+              {!status
+                ? billingFailed ? "Couldn't load your plan" : "Loading…"
+                : isPro ? "Pro" : "Free"}
               {isPro && status?.subscription_expires_at && (
                 <span className="account-row-detail">
                   until {new Date(status.subscription_expires_at).toLocaleDateString()}
