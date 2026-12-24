@@ -155,8 +155,10 @@ configured here — not a failure). Also exposed as admin-only
 `GET /api/admin/health/deep`.
 
 **The IP matters:** GoingToCamp and ReserveAmerica block by address, so a local
-`FAIL` may just be your IP. The authoritative view is
-`fly ssh console -a campnw -C "python -m pnw_campsites doctor"`.
+`FAIL` may just be your IP. **Never run `doctor` on prod over `fly ssh`:** on
+2026-12-23 it ran the 512 MB machine out of memory and took campable.co down
+for about 6 minutes. Prod's own view is the admin-only
+`GET /api/admin/health/deep`, whose memory use hasn't been measured yet.
 Full details: `docs/MONITORING.md`.
 
 ### Enrich registry tags (LLM — manual one-off)

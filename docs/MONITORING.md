@@ -163,9 +163,14 @@ from 2026-07-31 to November.
 | From | Command | Sees |
 |------|---------|------|
 | Laptop | `.venv/bin/python3 -m pnw_campsites doctor` | Your `.env`, your IP |
-| Prod | `fly ssh console -a campnw -C "python -m pnw_campsites doctor"` | Fly secrets, prod's IP — **the authoritative view** |
-| Browser | `GET /api/admin/health/deep` (admin session) | Same as prod, returns 503 when unhealthy |
+| Browser | `GET /api/admin/health/deep` (admin session) | Fly secrets, prod's IP — **the authoritative view**. Returns 503 when unhealthy |
 | CI | daily, inside `prod-monitor.yml` | Providers only — see caveat below |
+
+> **Don't run `doctor` on prod over `fly ssh`.** It starts a second Python
+> process beside the server. On 2026-12-23 that ran the 512 MB machine out of
+> memory: the kernel killed uvicorn and campable.co was down for about 6
+> minutes. The admin endpoint runs the same checks inside the server, but its
+> memory use hasn't been measured yet.
 
 > **The IP matters.** Both state-park providers sit behind WAFs that block by
 > address. A `FAIL` on your laptop can be your own IP being blocked while prod
